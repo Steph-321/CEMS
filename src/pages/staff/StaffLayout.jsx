@@ -36,7 +36,6 @@ function StaffLayout({ setPath, activePath, children, onContentScroll, floatingA
         </header>
 
         <main
-          key={window.location.pathname}
           className="staff-notifications"
           onScroll={onContentScroll}
         >
