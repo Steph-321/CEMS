@@ -7645,7 +7645,6 @@
   }
 }
 
-<<<<<<< HEAD
 /* Staff-only interaction polish. Keep these refinements scoped to the Staff shell. */
 .staff-dashboard :is(button, input, select, textarea):focus-visible {
   outline: 2px solid rgba(239, 59, 67, .55);
@@ -7838,7 +7837,9 @@
   .staff-dashboard .staff-report-metric,
   .staff-dashboard .staff-schedule-event-card {
     transition: none;
-=======
+  }
+}
+
 .admin-shell .superadmin-dashboard {
   height: auto;
   min-height: 100%;
@@ -8178,7 +8179,6 @@
 
   .admin-shell .superadmin-user-list-panel .data-table td:nth-child(10) .row-actions {
     justify-content: flex-end;
->>>>>>> 5f460b2a5401430bd5cb7a4f8e780dcb0cfd21ed
   }
 }
 
