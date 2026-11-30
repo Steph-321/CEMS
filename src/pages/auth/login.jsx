@@ -43,7 +43,7 @@ function Login({ setPath }) {
       setError('This account is deactivated. Contact an administrator.')
       return
     }
-    if (!['Administrator', 'Staff'].includes(account.role)) {
+    if (!['Administrator', 'SuperAdmin', 'Staff'].includes(account.role)) {
       setError('This account has an unsupported role.')
       return
     }
@@ -56,7 +56,11 @@ function Login({ setPath }) {
       return
     }
 
-    navigate(account.role === 'Staff' ? '/staff/dashboard' : '/admin/dashboard')
+    navigate(account.role === 'Staff'
+      ? '/staff/dashboard'
+      : account.role === 'SuperAdmin'
+        ? '/superadmin/dashboard'
+        : '/admin/dashboard')
   }
 
   return (
@@ -162,7 +166,7 @@ function Login({ setPath }) {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" />
               </svg>
-              Demo: username <strong>@admin</strong> · any password
+              Demo: Admin <strong>@admin</strong> · SuperAdmin <strong>@super</strong> · any password
             </p>
           </div>
         </div>

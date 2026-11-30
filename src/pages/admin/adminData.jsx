@@ -12,11 +12,12 @@ export const initialEquipment = [
 ]
 
 export const initialUsers = [
-  { id: '001', name: 'Stephanie Ong', username: '@Stephanie', email: 'ongsteph@ctu.edu.ph', role: 'Administrator', status: 'Deactivated', lastLogin: 'Aug 12, 2025 09:42 AM' },
-  { id: '002', name: 'Daniel Dino Marzon', username: '@Dino Daniel', email: 'marzondino@ctu.edu.ph', role: 'Staff', status: 'Active', lastLogin: 'Aug 11, 2025 10:20 PM' },
-  { id: '003', name: 'Sear Cleve Dalubatan', username: '@Sear Cleve', email: 'dalubatans@ctu.edu.ph', role: 'Staff', status: 'Active', lastLogin: 'Aug 10, 2025 11:15 AM' },
-  { id: '004', name: 'Joana Arranguez', username: '@Joana', email: 'arranguezjo@ctu.edu.ph', role: 'Staff', status: 'Active', lastLogin: 'Aug 9, 2025 02:30 PM' },
-  { id: '005', name: 'Wailhi', username: '@Wailhi', email: 'wailhi1@ctu.edu.ph', role: 'Staff', status: 'Active', lastLogin: 'Aug 8, 2025 10:12 AM' },
+  { id: 'super-demo', name: 'Super Admin', username: '@super', email: 'superadmin@cems.edu', role: 'SuperAdmin', status: 'Active', lastLogin: 'Never' },
+  { id: '001', name: 'Stephanie Ong', username: '@Stephanie', email: 'ongsteph@ctu.edu.ph', role: 'Administrator', department: 'COTE', status: 'Deactivated', lastLogin: 'Aug 12, 2025 09:42 AM' },
+  { id: '002', name: 'Daniel Dino Marzon', username: '@Dino Daniel', email: 'marzondino@ctu.edu.ph', role: 'Staff', department: 'COTE', status: 'Active', lastLogin: 'Aug 11, 2025 10:20 PM' },
+  { id: '003', name: 'Sear Cleve Dalubatan', username: '@Sear Cleve', email: 'dalubatans@ctu.edu.ph', role: 'Staff', department: 'COTE', status: 'Active', lastLogin: 'Aug 10, 2025 11:15 AM' },
+  { id: '004', name: 'Joana Arranguez', username: '@Joana', email: 'arranguezjo@ctu.edu.ph', role: 'Staff', department: 'COTE', status: 'Active', lastLogin: 'Aug 9, 2025 02:30 PM' },
+  { id: '005', name: 'Wailhi', username: '@Wailhi', email: 'wailhi1@ctu.edu.ph', role: 'Staff', department: 'COTE', status: 'Active', lastLogin: 'Aug 8, 2025 10:12 AM' },
 ]
 
 export const initialTickets = [

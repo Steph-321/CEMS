@@ -2,13 +2,26 @@ import { useMemo, useState } from 'react'
 import AdminLayout from './adminLayout.jsx'
 import { initialUsers } from './adminData.jsx'
 import { generateTemporaryPassword } from './temporaryPassword.js'
+import { getDeletedLocalAccountIds } from '../auth/localAuth.js'
 
 function readUsers() {
   try {
     const saved = JSON.parse(localStorage.getItem('cems-admin-users') || '[]')
-    return [...saved, ...initialUsers]
-  } catch {
-    return initialUsers
+    if (!Array.isArray(saved)) throw new Error('Saved user accounts are not in the expected format.')
+    const savedById = new Map(saved.map((user) => [user.id, user]))
+    const defaultIds = new Set(initialUsers.map((user) => user.id))
+    const deletedIds = new Set(getDeletedLocalAccountIds())
+    const customUsers = saved.filter((user) => (
+      !defaultIds.has(user.id) && !deletedIds.has(user.id) && user.role !== 'SuperAdmin'
+    ))
+    const defaultUsers = initialUsers
+      .filter((user) => !deletedIds.has(user.id))
+      .map((user) => ({ ...user, ...savedById.get(user.id) }))
+      .filter((user) => user.role !== 'SuperAdmin')
+    return [...customUsers, ...defaultUsers]
+  } catch (loadError) {
+    console.error('Unable to read saved user accounts.', loadError)
+    return initialUsers.filter((user) => user.role !== 'SuperAdmin')
   }
 }
 
