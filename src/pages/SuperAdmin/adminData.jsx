@@ -22,6 +22,13 @@ export const initialUsers = [
 
 export const departmentOptions = ['COTE', 'COED', 'CAS', 'CHMT']
 
+export const initialDepartments = [
+  { id: 'DEPT-001', code: 'COTE', name: 'College of Technology and Engineering', head: 'Not assigned', email: 'cote@ctu.edu.ph', status: 'Active' },
+  { id: 'DEPT-002', code: 'COED', name: 'College of Education', head: 'Not assigned', email: 'coed@ctu.edu.ph', status: 'Active' },
+  { id: 'DEPT-003', code: 'CAS', name: 'College of Arts and Sciences', head: 'Not assigned', email: 'cas@ctu.edu.ph', status: 'Active' },
+  { id: 'DEPT-004', code: 'CHMT', name: 'College of Hospitality Management and Tourism', head: 'Not assigned', email: 'chmt@ctu.edu.ph', status: 'Active' },
+]
+
 export const initialTickets = [
   { id: 'TASK-001', assetId: 'AST-001', asset: 'Dell Latitude', issue: 'Hardware Failure', severity: 'Medium', status: 'Assigned', reporter: 'Not supplied in staff report', technician: 'Sear Cleve Dalubatan', description: 'Staff report details were not supplied.', date: 'Oct 20, 2026' },
   { id: 'TASK-002', assetId: 'AC-301', asset: 'Air Conditioner Unit (Room 301)', issue: 'Hardware Failure', severity: 'Critical', status: 'Unassigned', reporter: 'Engr. Santos', technician: 'Unassigned', description: 'Compressor noise and insufficient cooling.', date: 'Oct 21, 2026' },
