@@ -7645,3 +7645,198 @@
   }
 }
 
+/* Staff-only interaction polish. Keep these refinements scoped to the Staff shell. */
+.staff-dashboard :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid rgba(239, 59, 67, .55);
+  outline-offset: 2px;
+}
+
+.staff-dashboard .staff-view-heading {
+  margin-bottom: 19px;
+}
+
+.staff-dashboard .staff-view-heading h1 {
+  letter-spacing: -.035em;
+}
+
+.staff-dashboard .staff-profile-account-card,
+.staff-dashboard .staff-profile-info-card,
+.staff-dashboard .staff-profile-links,
+.staff-dashboard .staff-scan-camera-card,
+.staff-dashboard .staff-scan-form,
+.staff-dashboard .staff-scan-report,
+.staff-dashboard .staff-schedule-calendar,
+.staff-dashboard .staff-schedule-selected-agenda {
+  box-shadow: 0 8px 22px rgba(38, 54, 77, .045);
+}
+
+.staff-dashboard .staff-profile-account-card {
+  border-color: #e1e8ef;
+  background: linear-gradient(145deg, #fff 0%, #fbfcfe 100%);
+}
+
+.staff-dashboard .staff-profile-identity {
+  gap: 13px;
+  padding: 3px 0 15px;
+}
+
+.staff-dashboard .staff-profile-identity > div:last-child {
+  min-width: 0;
+}
+
+.staff-dashboard .staff-profile-account-card .staff-profile-identity h2 {
+  letter-spacing: -.025em;
+}
+
+.staff-dashboard .staff-profile-account-card .staff-profile-identity p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staff-dashboard .staff-profile-role {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 7px;
+  border: 1px solid #dce8f6;
+  border-radius: 999px;
+  background: #f1f6fc;
+  padding: 3px 7px;
+  color: #5276a5;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .03em;
+}
+
+.staff-dashboard .staff-profile-row-action,
+.staff-dashboard .staff-profile-option,
+.staff-dashboard .staff-profile-save-button,
+.staff-dashboard .staff-profile-logout-button,
+.staff-dashboard .staff-inventory-equipment-button,
+.staff-dashboard .staff-schedule-event-card {
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease, color .16s ease;
+}
+
+.staff-dashboard .staff-profile-row-action:hover,
+.staff-dashboard .staff-profile-option:hover {
+  background: #fff7f7;
+  color: #d9363e;
+}
+
+.staff-dashboard .staff-profile-row-action:active,
+.staff-dashboard .staff-profile-option:active,
+.staff-dashboard .staff-inventory-equipment-button:active,
+.staff-dashboard .staff-schedule-event-card:active {
+  transform: scale(.99);
+}
+
+.staff-dashboard .staff-inventory-equipment {
+  border-color: #e3e8ee;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(38, 54, 77, .025);
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.staff-dashboard .staff-inventory-equipment:hover,
+.staff-dashboard .staff-inventory-equipment:has(.staff-inventory-equipment-button[aria-expanded="true"]) {
+  border-color: #d7e0ea;
+  box-shadow: 0 7px 16px rgba(38, 54, 77, .07);
+  transform: translateY(-1px);
+}
+
+.staff-dashboard .staff-inventory-equipment-button:hover {
+  background: #fafdff;
+  transform: none;
+}
+
+.staff-dashboard .staff-inventory-status {
+  font-size: 9px;
+  letter-spacing: .01em;
+}
+
+.staff-dashboard .staff-report-metric {
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.staff-dashboard .staff-report-metric:hover {
+  border-color: #d7e1ed;
+  box-shadow: 0 8px 18px rgba(38, 54, 77, .08);
+  transform: translateY(-2px);
+}
+
+.staff-dashboard .staff-report-metric.attention:hover {
+  border-color: #f0c6c8;
+}
+
+.staff-dashboard .staff-scan-camera-stage {
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, .08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .04);
+  transition: background .2s ease, box-shadow .2s ease;
+}
+
+.staff-dashboard .staff-scan-camera-stage.state-starting,
+.staff-dashboard .staff-scan-camera-stage.state-scanning {
+  box-shadow: inset 0 0 0 1px rgba(126, 221, 190, .35), inset 0 0 34px rgba(66, 167, 133, .12);
+}
+
+.staff-dashboard .staff-scan-camera-stage.state-detected {
+  box-shadow: inset 0 0 0 2px rgba(126, 221, 190, .75), inset 0 0 34px rgba(66, 167, 133, .18);
+}
+
+.staff-dashboard .staff-scan-camera-stage.state-error {
+  box-shadow: inset 0 0 0 2px rgba(244, 143, 149, .7), inset 0 0 34px rgba(216, 47, 55, .14);
+}
+
+.staff-dashboard .staff-scan-target {
+  border-color: #9ae1c8;
+  box-shadow: 0 0 0 999px rgba(8, 18, 30, .18), 0 0 18px rgba(120, 223, 188, .25);
+}
+
+.staff-dashboard .staff-scan-message[role="status"] {
+  border-color: #d8e7f6;
+  background: #f5f9fd;
+  color: #5276a5;
+}
+
+.staff-dashboard .staff-scan-asset-card {
+  border-color: #cfe8dc;
+  background: #fbfffc;
+  box-shadow: 0 6px 15px rgba(43, 126, 83, .06);
+}
+
+.staff-dashboard .staff-schedule-day:focus-visible,
+.staff-dashboard .staff-schedule-week-day > button:focus-visible,
+.staff-dashboard .staff-schedule-event-card:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline-offset: -2px;
+}
+
+.staff-dashboard .staff-schedule-day.selected {
+  background: linear-gradient(145deg, #fff8f8, #fff2f3);
+  box-shadow: inset 0 0 0 1px rgba(239, 59, 67, .45), inset 0 3px 0 #ef3b43;
+}
+
+.staff-dashboard .staff-schedule-day.today:not(.selected) {
+  background: #fffdfd;
+}
+
+.staff-dashboard .staff-schedule-event-card:hover {
+  border-color: #cbd9ee;
+  box-shadow: 0 7px 16px rgba(38, 54, 77, .085);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .staff-dashboard .staff-profile-row-action,
+  .staff-dashboard .staff-profile-option,
+  .staff-dashboard .staff-inventory-equipment,
+  .staff-dashboard .staff-inventory-equipment-button,
+  .staff-dashboard .staff-report-metric,
+  .staff-dashboard .staff-schedule-event-card {
+    transition: none;
+  }
+}
+

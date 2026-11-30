@@ -194,7 +194,7 @@ function Profile({ setPath }) {
               <>
                 <div className="staff-profile-identity">
                   <div className="staff-profile-avatar">{initials}</div>
-                  <div><h2>{name}</h2><p>{email}</p></div>
+                  <div><h2>{name}</h2><p>{email}</p><span className="staff-profile-role">Staff account</span></div>
                 </div>
                 <button type="button" className="staff-profile-row-action" onClick={() => changePage('password')}>
                   Change Password

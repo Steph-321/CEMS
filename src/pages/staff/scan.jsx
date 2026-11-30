@@ -316,7 +316,7 @@ function Scan({ setPath }) {
       </div>
 
       <section className="staff-scan-camera-card" aria-label="QR code scanner">
-        <div className={`staff-scan-camera-stage ${cameraIsActive ? 'active' : ''}`}>
+        <div className={`staff-scan-camera-stage ${cameraIsActive ? 'active' : ''} state-${cameraState}`}>
           <video ref={videoRef} className="staff-scan-camera-video" autoPlay muted playsInline aria-label="Live camera preview" />
           {cameraIsActive ? (
             <span className="staff-scan-target" aria-hidden="true" />
