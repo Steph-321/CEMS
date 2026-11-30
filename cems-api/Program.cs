@@ -7,12 +7,30 @@ using cems_api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ── Database ─────────────────────────────────────────────────
+// ── CLI: init-admin ───────────────────────────────────────
+// Run with: dotnet run --project cems-api -- init-admin
+// Creates the initial SuperAdmin account interactively.
+// The web server is NOT started during this operation.
+if (args.Contains("init-admin"))
+{
+    // Build only what is needed: DbContext + BCrypt — no HTTP pipeline.
+    builder.Services.AddDbContext<CemsDbContext>(options =>
+        options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+    var cliApp = builder.Build();
+    await SuperAdminInitializer.RunAsync(cliApp.Services);
+    return;
+}
+
+// ── Database ─────────────────────────────────────────────
 builder.Services.AddDbContext<CemsDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// ── JWT Auth ─────────────────────────────────────────────────
-var jwtKey = builder.Configuration["Jwt:SecretKey"]!;
+// ── JWT Auth ─────────────────────────────────────────────
+var jwtKey = builder.Configuration["Jwt:SecretKey"]
+    ?? throw new InvalidOperationException(
+        "Jwt:SecretKey is not configured. Set the CEMS__Jwt__SecretKey environment variable.");
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -31,13 +49,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
-// ── Services ──────────────────────────────────────────────────
+// ── Services ──────────────────────────────────────────────
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// ── CORS (allow React dev server) ─────────────────────────────
+// ── CORS (allow React dev server) ─────────────────────────
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
@@ -48,14 +66,7 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// ── Auto-migrate on startup ───────────────────────────────────
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<CemsDbContext>();
-    db.Database.Migrate();
-}
-
-// ── Middleware ────────────────────────────────────────────────
+// ── Middleware ────────────────────────────────────────────
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

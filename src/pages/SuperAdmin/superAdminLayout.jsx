@@ -43,6 +43,7 @@ const navigation = [
   ['schedule', 'Equipment Calendar', 'calendar', '/superadmin/schedule'],
   ['reports', 'Reports & Analytics', 'reports', '/superadmin/reports'],
   ['users', 'User Management', 'users', '/superadmin/users'],
+  ['departments', 'Departments', 'departments', '/superadmin/departments'],
 ]
 
 const iconPaths = {
@@ -54,6 +55,7 @@ const iconPaths = {
   users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1zM16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v1" /></>,
   bell: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
   logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></>,
+  departments: <><rect x="2" y="6" width="20" height="13" rx="2" /><path d="M8 6V4a2 2 0 0 1 4 0v2M12 11v4M10 13h4" /></>,
 }
 
 function SidebarIcon({ name }) {

@@ -1,24 +1,40 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using cems_api.Models;
-
 namespace cems_api.Models
 {
     public class Users
     {
         public int UserId { get; set; }
-        public int RoleId { get; set; }
-        public string FullName { get; set; } = string.Empty;
-        public string Username { get; set; } = string.Empty;
-        public string Email { get; set; } = string.Empty;
-        public string PasswordHash { get; set; } = string.Empty;
-        public string AccountStatus { get; set; } = string.Empty;
-        public DateTime? LastLogin { get; set; }
-        public DateTime CreatedAt { get; set; } = DateTime.Now;
 
-        // Navigation
+        public int RoleId { get; set; }
+
+        /// <summary>
+        /// NULL for SuperAdmin only.
+        /// Administrator and Staff must have a DepartmentId.
+        /// Enforced in the service layer.
+        /// </summary>
+        public int? DepartmentId { get; set; }
+
+        public string FullName { get; set; } = string.Empty;
+
+        public string Username { get; set; } = string.Empty;
+
+        public string Email { get; set; } = string.Empty;
+
+        public string PasswordHash { get; set; } = string.Empty;
+
+        public string AccountStatus { get; set; } = "Active";
+
+        public DateTime? LastLogin { get; set; }
+
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        /// <summary>
+        /// Who created this account. NULL for seeded and CLI-initialised accounts.
+        /// Self-referencing FK — SET NULL on creator deletion.
+        /// </summary>
+        public int? CreatedByUserId { get; set; }
+
+        // ── Navigation properties ────────────────────────────
         public Role? Role { get; set; }
+        public Department? Department { get; set; }
     }
 }

@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using cems_api.Constants;
 using cems_api.Data;
 using cems_api.DTOs;
 using cems_api.Models;
@@ -12,7 +14,7 @@ namespace cems_api.Controllers
     public class AuthController : ControllerBase
     {
         private readonly CemsDbContext _db;
-        private readonly TokenService _tokens;
+        private readonly TokenService  _tokens;
 
         public AuthController(CemsDbContext db, TokenService tokens)
         {
@@ -28,9 +30,8 @@ namespace cems_api.Controllers
                 string.IsNullOrWhiteSpace(req.Password))
                 return BadRequest(new { message = "Username/email and password are required." });
 
-            var identifier = req.UsernameOrEmail.Trim().ToLower();
+            var identifier = req.UsernameOrEmail.Trim().ToLowerInvariant();
 
-            // Find by username OR email, case-insensitive
             var user = await _db.Users
                 .Include(u => u.Role)
                 .FirstOrDefaultAsync(u =>
@@ -46,27 +47,35 @@ namespace cems_api.Controllers
             if (user.AccountStatus != "Active")
                 return Unauthorized(new { message = "This account is deactivated. Contact an administrator." });
 
-            // Update last login
             user.LastLogin = DateTime.UtcNow;
             await _db.SaveChangesAsync();
 
-            var roleName = user.Role?.RoleName ?? "Staff";
+            var roleName = user.Role?.RoleName ?? Roles.Staff;
             var token    = _tokens.CreateToken(user, roleName);
 
             return Ok(new LoginResponse
             {
-                Token    = token,
-                UserId   = user.UserId,
-                FullName = user.FullName,
-                Username = user.Username,
-                Email    = user.Email,
-                Role     = roleName,
+                Token        = token,
+                UserId       = user.UserId,
+                FullName     = user.FullName,
+                Username     = user.Username,
+                Email        = user.Email,
+                Role         = roleName,
+                DepartmentId = user.DepartmentId,
             });
         }
 
         // ── POST /api/auth/register ──────────────────────────
-        // Used by admin to create new accounts (requires admin token later)
+        /// <summary>
+        /// Creates a new Administrator or Staff account.
+        /// - SuperAdmin accounts cannot be created through this endpoint.
+        /// - Only SuperAdmin may create Administrator accounts (enforced via [Authorize]).
+        /// - Administrators may create Staff accounts (enforced via [Authorize]).
+        /// - DepartmentId and RoleId supplied by the client are validated server-side.
+        ///   They are NEVER trusted without verification.
+        /// </summary>
         [HttpPost("register")]
+        [Authorize(Roles = $"{Roles.SuperAdmin},{Roles.Administrator}")]
         public async Task<IActionResult> Register([FromBody] RegisterRequest req)
         {
             if (string.IsNullOrWhiteSpace(req.FullName)  ||
@@ -75,62 +84,98 @@ namespace cems_api.Controllers
                 string.IsNullOrWhiteSpace(req.Password))
                 return BadRequest(new { message = "All fields are required." });
 
-            // Normalise username — strip leading @
+            // ── Resolve the calling user's role ──────────────────
+            var callerUsername = User.Identity?.Name
+                ?? User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
+            var callerRoleName = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
+                ?? User.FindFirst("http://schemas.microsoft.com/ws/2008/06/identity/claims/role")?.Value;
+
+            // ── Reject SuperAdmin creation via API ───────────────
+            var requestedRole = await _db.Roles.FindAsync(req.RoleId);
+            if (requestedRole is null)
+                return BadRequest(new { message = "Invalid role." });
+
+            if (requestedRole.RoleName == Roles.SuperAdmin)
+                return Forbid(); // SuperAdmin can only be created via CLI init-admin
+
+            // ── Administrators can only create Staff ──────────────
+            if (callerRoleName == Roles.Administrator &&
+                requestedRole.RoleName != Roles.Staff)
+                return Forbid();
+
+            // ── Administrators can only create Staff in their own department ──
+            if (callerRoleName == Roles.Administrator)
+            {
+                // Resolve caller's DepartmentId from the database — not from the JWT claim
+                var callerEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                    ?? User.FindFirst("email")?.Value;
+
+                var callerDeptId = await _db.Users
+                    .Where(u => u.Email.ToLower() == (callerEmail ?? "").ToLower())
+                    .Select(u => u.DepartmentId)
+                    .FirstOrDefaultAsync();
+
+                if (callerDeptId == null)
+                    return Forbid();
+
+                if (req.DepartmentId != callerDeptId)
+                    return Forbid();
+            }
+
+            // ── DepartmentId requirement ─────────────────────────
+            if (requestedRole.RoleName != Roles.SuperAdmin && req.DepartmentId is null)
+                return BadRequest(new { message = "DepartmentId is required for Administrator and Staff accounts." });
+
+            if (req.DepartmentId.HasValue)
+            {
+                var deptExists = await _db.Departments
+                    .AnyAsync(d => d.DepartmentId == req.DepartmentId && d.IsActive);
+                if (!deptExists)
+                    return BadRequest(new { message = "Department not found or is inactive." });
+            }
+
+            // ── Uniqueness check ─────────────────────────────────
             var username = req.Username.Trim().TrimStart('@');
+            var email    = req.Email.Trim().ToLowerInvariant();
 
             var exists = await _db.Users.AnyAsync(u =>
-                u.Username.ToLower() == username.ToLower() ||
-                u.Email.ToLower()    == req.Email.Trim().ToLower());
+                u.Username.ToLower() == ("@" + username.ToLower()) ||
+                u.Email.ToLower()    == email);
 
             if (exists)
                 return Conflict(new { message = "Username or email is already in use." });
 
-            var roleExists = await _db.Roles.AnyAsync(r => r.RoleId == req.RoleId);
-            if (!roleExists)
-                return BadRequest(new { message = "Invalid role." });
+            // ── Resolve caller's UserId for CreatedByUserId ───────
+            int? createdByUserId = null;
+            {
+                var callerEmail2 = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                    ?? User.FindFirst("email")?.Value;
+                if (!string.IsNullOrEmpty(callerEmail2))
+                {
+                    createdByUserId = await _db.Users
+                        .Where(u => u.Email.ToLower() == callerEmail2.ToLower())
+                        .Select(u => (int?)u.UserId)
+                        .FirstOrDefaultAsync();
+                }
+            }
 
             var user = new Users
             {
-                FullName      = req.FullName.Trim(),
-                Username      = "@" + username,
-                Email         = req.Email.Trim().ToLower(),
-                PasswordHash  = BCrypt.Net.BCrypt.HashPassword(req.Password),
-                RoleId        = req.RoleId,
-                AccountStatus = "Active",
-                CreatedAt     = DateTime.UtcNow,
+                FullName        = req.FullName.Trim(),
+                Username        = "@" + username,
+                Email           = email,
+                PasswordHash    = BCrypt.Net.BCrypt.HashPassword(req.Password),
+                RoleId          = req.RoleId,
+                DepartmentId    = req.DepartmentId,
+                AccountStatus   = "Active",
+                CreatedAt       = DateTime.UtcNow,
+                CreatedByUserId = createdByUserId,
             };
 
             _db.Users.Add(user);
             await _db.SaveChangesAsync();
 
             return CreatedAtAction(nameof(Login), new { message = "Account created.", userId = user.UserId });
-        }
-
-        // ── POST /api/auth/seed-admin ────────────────────────
-        // One-time endpoint to create the first admin when the DB is empty.
-        // Remove or protect this after first use.
-        [HttpPost("seed-admin")]
-        public async Task<IActionResult> SeedAdmin()
-        {
-            var alreadyExists = await _db.Users.AnyAsync(u => u.RoleId == 1);
-            if (alreadyExists)
-                return Conflict(new { message = "An administrator account already exists." });
-
-            var admin = new Users
-            {
-                FullName      = "Administrator",
-                Username      = "@admin",
-                Email         = "admin@cems.edu",
-                PasswordHash  = BCrypt.Net.BCrypt.HashPassword("Admin@1234"),
-                RoleId        = 1,
-                AccountStatus = "Active",
-                CreatedAt     = DateTime.UtcNow,
-            };
-
-            _db.Users.Add(admin);
-            await _db.SaveChangesAsync();
-
-            return Ok(new { message = "Admin account created.", username = "@admin", password = "Admin@1234" });
         }
     }
 }

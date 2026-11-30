@@ -28,6 +28,7 @@ import SuperAdminNotifications from './pages/SuperAdmin/notifications.jsx'
 import SuperAdminManageUsers from './pages/SuperAdmin/manageUsers.jsx'
 import SuperAdminAddUser from './pages/SuperAdmin/addUser.jsx'
 import SuperAdminSettings from './pages/SuperAdmin/settings.jsx'
+import SuperAdminDepartments from './pages/SuperAdmin/departments.jsx'
 import StaffDashboard from './pages/staff/dashboard.jsx'
 import StaffNotifications from './pages/staff/notifications.jsx'
 import StaffInventory from './pages/staff/inventory.jsx'
@@ -117,6 +118,7 @@ function App() {
   if (path === '/superadmin/notifications') return <SuperAdminNotifications setPath={setPath} />
   if (path === '/superadmin/users/add') return <SuperAdminAddUser setPath={setPath} />
   if (path === '/superadmin/users') return <SuperAdminManageUsers setPath={setPath} />
+  if (path === '/superadmin/departments') return <SuperAdminDepartments setPath={setPath} />
   if (path === '/superadmin/settings') return <SuperAdminSettings setPath={setPath} />
   if (path === '/staff' || path === '/staff/dashboard') return <StaffDashboard setPath={setPath} />
   if (path.startsWith('/staff/notifications/')) {
