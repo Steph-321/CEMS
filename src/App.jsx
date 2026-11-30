@@ -14,6 +14,20 @@ import Notifications from './pages/admin/notifications.jsx'
 import ManageUsers from './pages/admin/manageUsers.jsx'
 import AddUser from './pages/admin/addUser.jsx'
 import Settings from './pages/admin/settings.jsx'
+import SuperAdminDashboard from './pages/SuperAdmin/dashboard.jsx'
+import SuperAdminManageEquipment from './pages/SuperAdmin/manageEquipment.jsx'
+import SuperAdminEquipmentCategories from './pages/SuperAdmin/equipmentCategories.jsx'
+import SuperAdminEquipmentStatus from './pages/SuperAdmin/equipmentStatus.jsx'
+import SuperAdminMaintenance from './pages/SuperAdmin/maintenance.jsx'
+import SuperAdminInspections from './pages/SuperAdmin/inspections.jsx'
+import SuperAdminSchedule from './pages/SuperAdmin/schedule.jsx'
+import SuperAdminReports from './pages/SuperAdmin/reports.jsx'
+import SuperAdminRetirementAssessment from './pages/SuperAdmin/retirementAssessment.jsx'
+import SuperAdminActivityLogs from './pages/SuperAdmin/activityLogs.jsx'
+import SuperAdminNotifications from './pages/SuperAdmin/notifications.jsx'
+import SuperAdminManageUsers from './pages/SuperAdmin/manageUsers.jsx'
+import SuperAdminAddUser from './pages/SuperAdmin/addUser.jsx'
+import SuperAdminSettings from './pages/SuperAdmin/settings.jsx'
 import StaffDashboard from './pages/staff/dashboard.jsx'
 import StaffNotifications from './pages/staff/notifications.jsx'
 import StaffInventory from './pages/staff/inventory.jsx'
@@ -29,6 +43,15 @@ function isAdminLoggedIn() {
   try {
     const user = getCurrentUser()
     return user !== null && user.role === 'Administrator'
+  } catch {
+    return false
+  }
+}
+
+function isSuperAdminLoggedIn() {
+  try {
+    const user = getCurrentUser()
+    return user !== null && user.role === 'SuperAdmin'
   } catch {
     return false
   }
@@ -50,10 +73,18 @@ function App() {
 
   // Admin welcome landing page — same as login
   if (path === '/admin' || path === '/login') return <Login setPath={setPath} />
+  if (path === '/superadmin') return <Login setPath={setPath} />
 
   // Admin route guard — any /admin/* requires an active admin session
   if (path.startsWith('/admin/')) {
     if (!isAdminLoggedIn()) {
+      navigate('/login')
+      return null
+    }
+  }
+
+  if (path.startsWith('/superadmin/')) {
+    if (!isSuperAdminLoggedIn()) {
       navigate('/login')
       return null
     }
@@ -73,6 +104,20 @@ function App() {
   if (path === '/admin/users/add') return <AddUser setPath={setPath} />
   if (path === '/admin/users') return <ManageUsers setPath={setPath} />
   if (path === '/admin/settings') return <Settings setPath={setPath} />
+  if (path === '/superadmin/dashboard') return <SuperAdminDashboard setPath={setPath} />
+  if (path === '/superadmin/equipment') return <SuperAdminManageEquipment setPath={setPath} />
+  if (path === '/superadmin/categories') return <SuperAdminEquipmentCategories setPath={setPath} />
+  if (path === '/superadmin/status') return <SuperAdminEquipmentStatus setPath={setPath} />
+  if (path === '/superadmin/maintenance') return <SuperAdminMaintenance setPath={setPath} />
+  if (path === '/superadmin/inspections') return <SuperAdminInspections setPath={setPath} />
+  if (path === '/superadmin/schedule') return <SuperAdminSchedule setPath={setPath} />
+  if (path === '/superadmin/reports') return <SuperAdminReports setPath={setPath} />
+  if (path === '/superadmin/retirement') return <SuperAdminRetirementAssessment setPath={setPath} />
+  if (path === '/superadmin/activity') return <SuperAdminActivityLogs setPath={setPath} />
+  if (path === '/superadmin/notifications') return <SuperAdminNotifications setPath={setPath} />
+  if (path === '/superadmin/users/add') return <SuperAdminAddUser setPath={setPath} />
+  if (path === '/superadmin/users') return <SuperAdminManageUsers setPath={setPath} />
+  if (path === '/superadmin/settings') return <SuperAdminSettings setPath={setPath} />
   if (path === '/staff' || path === '/staff/dashboard') return <StaffDashboard setPath={setPath} />
   if (path.startsWith('/staff/notifications/')) {
     return <StaffNotifications setPath={setPath} reportId={path.slice('/staff/notifications/'.length)} />

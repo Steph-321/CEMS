@@ -1,6 +1,7 @@
 import { initialUsers } from '../admin/adminData.jsx'
 
 const usersStorageKey = 'cems-admin-users'
+const deletedUsersStorageKey = 'cems-deleted-user-ids'
 const currentUserStorageKey = 'cems-current-user'
 const passwordHashIterations = 210000
 
@@ -10,6 +11,7 @@ const defaultAdmin = {
   username: '@admin',
   email: 'admin@cems.edu',
   role: 'Administrator',
+  department: 'COTE',
   status: 'Active',
 }
 
@@ -58,6 +60,65 @@ export async function createLocalPasswordCredential(password) {
     passwordSalt: bytesToHex(salt),
     passwordHash: await derivePasswordHash(password, salt),
   }
+}
+
+export function getDeletedLocalAccountIds() {
+  const saved = localStorage.getItem(deletedUsersStorageKey)
+  const deletedIds = saved ? JSON.parse(saved) : []
+  if (!Array.isArray(deletedIds) || deletedIds.some((id) => typeof id !== 'string')) {
+    throw new Error('Saved deleted user accounts are not in the expected format.')
+  }
+  return deletedIds
+}
+
+export function saveLocalAccount(account) {
+  const saved = localStorage.getItem(usersStorageKey)
+  const storedUsers = saved ? JSON.parse(saved) : []
+  if (!Array.isArray(storedUsers)) {
+    throw new Error('Saved user accounts are not in the expected format.')
+  }
+
+  const updatedUsers = [
+    account,
+    ...storedUsers.filter((storedAccount) => storedAccount.id !== account.id),
+  ]
+  localStorage.setItem(usersStorageKey, JSON.stringify(updatedUsers))
+}
+
+export function deleteLocalAccount(accountId) {
+  if (!accountId) throw new Error('An account must be selected for deletion.')
+
+  const currentUserSaved = localStorage.getItem(currentUserStorageKey)
+  if (currentUserSaved && JSON.parse(currentUserSaved).id === accountId) {
+    throw new Error('You cannot delete the account currently in use.')
+  }
+
+  const saved = localStorage.getItem(usersStorageKey)
+  const storedUsers = saved ? JSON.parse(saved) : []
+  if (!Array.isArray(storedUsers)) {
+    throw new Error('Saved user accounts are not in the expected format.')
+  }
+  const deletedIds = getDeletedLocalAccountIds()
+  const nextDeletedIds = [...new Set([...deletedIds, accountId])]
+  const previousDeletedIds = localStorage.getItem(deletedUsersStorageKey)
+
+  localStorage.setItem(deletedUsersStorageKey, JSON.stringify(nextDeletedIds))
+  try {
+    localStorage.setItem(
+      usersStorageKey,
+      JSON.stringify(storedUsers.filter((account) => account.id !== accountId)),
+    )
+  } catch (saveError) {
+    try {
+      if (previousDeletedIds === null) localStorage.removeItem(deletedUsersStorageKey)
+      else localStorage.setItem(deletedUsersStorageKey, previousDeletedIds)
+    } catch (rollbackError) {
+      console.error('Unable to restore deleted-account state after a failed deletion.', rollbackError)
+    }
+    throw saveError
+  }
+
+  localStorage.removeItem(getAccountProfileStorageKey(accountId))
 }
 
 export async function verifyLocalPassword(account, password) {
@@ -158,7 +219,9 @@ export function findLocalDemoAccount(identifier) {
 
   const normalizedUsername = normalizeUsername(identifier)
   const normalizedEmail = normalizeEmail(identifier)
+  const deletedIds = new Set(getDeletedLocalAccountIds())
   const accounts = [...storedUsers, ...initialUsers, defaultAdmin]
+    .filter((account) => !deletedIds.has(account.id))
 
   return accounts.find((account) => (
     normalizeUsername(account.username) === normalizedUsername
@@ -173,6 +236,7 @@ export function saveCurrentUser(account) {
     username: String(account.username),
     email: String(account.email),
     role: String(account.role),
+    department: account.role === 'SuperAdmin' ? '' : account.department || 'COTE',
     status: String(account.status),
   }
   localStorage.setItem(currentUserStorageKey, JSON.stringify(currentUser))

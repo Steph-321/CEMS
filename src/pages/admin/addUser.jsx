@@ -34,6 +34,7 @@ function AddUser({ setPath }) {
       username: `@${username}`,
       email: String(form.get('email')).trim(),
       role,
+      department: 'COTE',
       status: form.get('active') ? 'Active' : 'Deactivated',
       lastLogin: 'Never',
       ...credential,

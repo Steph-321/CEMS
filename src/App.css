@@ -7645,3 +7645,345 @@
   }
 }
 
+.admin-shell .superadmin-dashboard {
+  height: auto;
+  min-height: 100%;
+  display: grid;
+  grid-template-rows: auto auto minmax(220px, 1fr);
+  gap: 16px;
+}
+
+.admin-shell .superadmin-dashboard .dashboard-context {
+  height: auto;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 14px;
+}
+
+.admin-shell .superadmin-dashboard .dashboard-context > span {
+  display: inline;
+  color: #64748a;
+  font-size: 14px;
+}
+
+.admin-shell .superadmin-dashboard .dashboard-context > strong {
+  color: #34445a;
+  font-size: 14px;
+}
+
+.admin-shell .superadmin-department-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: auto;
+  gap: 16px;
+  margin: 0;
+}
+
+.admin-shell .superadmin-department-grid .superadmin-department-card {
+  width: 100%;
+  min-height: 132px;
+  height: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  border: 1px solid #e4e9ef;
+  border-top: 3px solid #dc3e48;
+  border-radius: 12px;
+  background: #fff;
+  padding: 16px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 5px 16px rgba(38, 54, 77, .05);
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+.admin-shell .superadmin-department-grid .superadmin-department-card:nth-child(2) { border-top-color: #d9b44c; }
+.admin-shell .superadmin-department-grid .superadmin-department-card:nth-child(3) { border-top-color: #eaa05a; }
+.admin-shell .superadmin-department-grid .superadmin-department-card:nth-child(4) { border-top-color: #78869a; }
+
+.admin-shell .superadmin-department-grid .superadmin-department-card:hover {
+  box-shadow: 0 8px 20px rgba(38, 54, 77, .1);
+  transform: translateY(-2px);
+}
+
+.admin-shell .superadmin-department-grid .superadmin-department-card[aria-pressed="true"] {
+  border-color: #d92931;
+  box-shadow: 0 0 0 3px rgba(217, 41, 49, .1);
+}
+
+.admin-shell .superadmin-department-grid .superadmin-department-card:focus-visible,
+.admin-shell .department-summary-select:focus-visible {
+  outline: 3px solid rgba(217, 41, 49, .25);
+  outline-offset: 3px;
+}
+
+.admin-shell .superadmin-department-card > div {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-shell .superadmin-department-card span {
+  color: #7f8da0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.admin-shell .superadmin-department-card strong {
+  margin: 0;
+  color: #25344a;
+  font-size: clamp(23px, 1.8vw, 27px);
+  line-height: 1.15;
+}
+
+.admin-shell .superadmin-department-card small {
+  color: #667789;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.admin-shell .superadmin-dashboard .admin-panel {
+  margin: 0;
+  padding: 20px;
+}
+
+.admin-shell .superadmin-dashboard .panel-heading h2 {
+  font-size: 17px;
+}
+
+.admin-shell .superadmin-dashboard .panel-heading p {
+  font-size: 13px;
+}
+
+.admin-shell .superadmin-dashboard .data-table th,
+.admin-shell .superadmin-dashboard .data-table td {
+  font-size: 12px;
+  white-space: normal;
+}
+
+.admin-shell .superadmin-dashboard .data-table {
+  overflow-x: hidden;
+}
+
+.admin-shell .superadmin-dashboard .data-table table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.admin-shell .department-summary-select {
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  color: #25344a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-shell .department-summary-select:hover,
+.admin-shell .department-summary-select[aria-pressed="true"] {
+  color: #d92931;
+  text-decoration: underline;
+}
+
+.admin-shell .superadmin-department-details {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-shell .superadmin-department-details .panel-heading {
+  margin-bottom: 0;
+}
+
+.admin-shell .department-maintenance-summary {
+  border: 1px solid #f0dfc8;
+  border-radius: 9px;
+  background: #fffaf1;
+  padding: 14px 16px;
+}
+
+.admin-shell .department-maintenance-summary h3 {
+  margin: 0 0 8px;
+  color: #34445a;
+  font-size: 14px;
+}
+
+.admin-shell .department-maintenance-summary p,
+.admin-shell .department-empty-state {
+  margin: 0;
+  color: #75849a;
+  font-size: 13px;
+}
+
+.admin-shell .department-maintenance-summary ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-shell .department-maintenance-summary li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: #34445a;
+  font-size: 13px;
+}
+
+.admin-shell .department-maintenance-summary li span {
+  color: #75849a;
+  font-size: 12px;
+}
+
+@media (min-width: 981px) {
+  .admin-shell:has(.superadmin-dashboard) .admin-content {
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 980px) {
+  .admin-shell .superadmin-department-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .admin-shell .superadmin-dashboard {
+    grid-template-rows: auto auto auto;
+    gap: 12px;
+  }
+
+  .admin-shell .superadmin-dashboard .dashboard-context {
+    align-items: flex-start;
+  }
+
+  .admin-shell .superadmin-dashboard .dashboard-context > span,
+  .admin-shell .superadmin-dashboard .dashboard-context > strong {
+    font-size: 12px;
+  }
+
+  .admin-shell .superadmin-department-grid {
+    gap: 10px;
+  }
+
+  .admin-shell .superadmin-department-grid .superadmin-department-card {
+    min-height: 124px;
+    padding: 14px;
+  }
+
+  .admin-shell .superadmin-department-card strong {
+    font-size: 23px;
+  }
+
+  .admin-shell .superadmin-department-card small {
+    font-size: 12px;
+  }
+
+  .admin-shell .superadmin-dashboard .admin-panel {
+    padding: 14px;
+  }
+}
+
+.admin-shell .superadmin-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.admin-shell .superadmin-overview-grid > .admin-panel {
+  min-width: 0;
+  margin: 0;
+}
+
+.admin-shell .superadmin-overview-grid .bar-chart {
+  height: 150px;
+  min-height: 130px;
+  max-height: 180px;
+}
+
+.admin-shell .superadmin-activity-panel {
+  margin: 0;
+}
+
+@media (max-width: 980px) {
+  .admin-shell .superadmin-overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .admin-shell .superadmin-overview-grid .bar-chart {
+    height: 130px;
+    min-height: 120px;
+  }
+}
+
+.admin-shell .superadmin-user-list-panel .data-table {
+  overflow-x: auto;
+}
+
+.admin-shell .superadmin-user-list-panel .data-table table {
+  min-width: 900px;
+}
+
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(1),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(1) { width: 3%; }
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(2),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(2) { width: 5%; }
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(3),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(3) { width: 12%; }
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(4),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(4) { width: 10%; }
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(5),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(5) { width: 9%; }
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(6),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(6) { width: 15%; }
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(7),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(7) { width: 8%; }
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(8),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(8) { width: 8%; }
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(9),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(9) { width: 13%; }
+.admin-shell .superadmin-user-list-panel .data-table th:nth-child(10),
+.admin-shell .superadmin-user-list-panel .data-table td:nth-child(10) { width: 15%; }
+
+@media (max-width: 680px) {
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(1),
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(2),
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(3),
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(4),
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(5),
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(6),
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(7),
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(8),
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(9),
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(10) {
+    width: auto;
+  }
+
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(4)::before { content: "DEPARTMENT"; }
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(8)::before { content: "STATUS"; }
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(9)::before { content: "LAST LOGIN"; }
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(10)::before { content: "ACTIONS"; }
+
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(9) {
+    grid-column: auto;
+  }
+
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(10) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-shell .superadmin-user-list-panel .data-table td:nth-child(10) .row-actions {
+    justify-content: flex-end;
+  }
+}
+
