@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { updateStaffEquipment } from './staffMaintenance.js'
+import { useStaffData } from './useStaffData.js'
+import { normalizeStatus, STATUS_CONFIG } from './staffStatusConfig.js'
 
 function EquipmentUpdateButton({ asset, className, label = 'Update', onUpdated, relatedTasks, onOpenRepair }) {
+  const { updateAsset } = useStaffData()
   const [isOpen, setIsOpen] = useState(false)
   const [status, setStatus] = useState(asset.status)
   const [condition, setCondition] = useState(asset.condition || '')
@@ -19,7 +21,9 @@ function EquipmentUpdateButton({ asset, className, label = 'Update', onUpdated, 
     event.preventDefault()
     setError('')
     try {
-      updateStaffEquipment(asset.id, { status, condition })
+      const normalizedStatus = normalizeStatus(status)
+      if (!normalizedStatus) throw new Error('Choose a valid equipment status.')
+      updateAsset(asset.id, { status: normalizedStatus, condition })
       setIsOpen(false)
       onUpdated?.()
     } catch (saveError) {
@@ -41,7 +45,9 @@ function EquipmentUpdateButton({ asset, className, label = 'Update', onUpdated, 
             <p>{asset.id} · {asset.location}</p>
             <label>Availability status
               <select value={status} onChange={(event) => setStatus(event.target.value)}>
-                <option>Available</option><option>Under Maintenance</option><option>Out of Service</option>
+                {Object.entries(STATUS_CONFIG).filter(([, config]) => config.assetAvailability).map(([configuredStatus]) => (
+                  <option key={configuredStatus}>{configuredStatus}</option>
+                ))}
               </select>
             </label>
             <label>Condition

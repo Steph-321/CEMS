@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import EquipmentUpdateButton from './EquipmentUpdateButton.jsx'
-import { getStaffEquipment, getStaffTickets, updateStaffTicket } from './staffMaintenance.js'
+import { useStaffData } from './useStaffData.js'
 
 function StaffRepair({ setPath, ticketId, showResult = false }) {
-  const task = getStaffTickets().find((ticket) => ticket.id === ticketId)
-  const [equipmentList, setEquipmentList] = useState(getStaffEquipment)
+  const { assets: equipmentList, tasks, updateTask } = useStaffData()
+  const task = tasks.find((ticket) => ticket.id === ticketId)
   const equipment = equipmentList.find((asset) => asset.id === task?.assetId)
   const [steps, setSteps] = useState(task?.repairSteps || '')
   const [cost, setCost] = useState(task?.repairCost || '')
@@ -22,7 +22,7 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
   const saveOutcome = (status) => {
     setError('')
     try {
-      updateStaffTicket(ticketId, {
+      updateTask(ticketId, {
         status,
         repairSteps: steps.trim(),
         repairCost: cost.trim(),
@@ -102,7 +102,6 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
               asset={equipment}
               className="staff-repair-update-button"
               label="Update asset"
-              onUpdated={() => setEquipmentList(getStaffEquipment())}
             />
           )}
 
@@ -156,7 +155,6 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
               asset={equipment}
               className="staff-repair-update-button"
               label="Update asset"
-              onUpdated={() => setEquipmentList(getStaffEquipment())}
             />
           )}
           {error && <p className="staff-scan-error" role="alert">{error}</p>}

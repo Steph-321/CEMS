@@ -1,9 +1,13 @@
-import { useMemo, useState } from 'react'
-import { initialEquipment, initialSchedules, labs } from '../admin/adminData.jsx'
+import { useEffect, useMemo, useState } from 'react'
+import { initialSchedules, labs } from '../admin/adminData.jsx'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
+import { useStaffData } from './useStaffData.js'
 
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const calendarViews = ['Month', 'Week', 'Agenda']
+const scheduleCategories = ['All', 'Maintenance', 'Sessions', 'Inspections']
+const scheduleStatuses = ['Scheduled', 'In Progress', 'Completed']
+const scheduleStorageKey = 'cems-staff-schedules'
 const firstScheduleDate = initialSchedules.map((schedule) => schedule.date).sort()[0]
 
 function dateKey(date) {
@@ -18,6 +22,19 @@ function parseDate(value) {
   return new Date(year, month - 1, day)
 }
 
+function isPastDate(dateValue) {
+  if (typeof dateValue !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) return false
+
+  const [year, month, day] = dateValue.split('-').map(Number)
+  const selectedMidnight = new Date(year, month - 1, day)
+  if (dateKey(selectedMidnight) !== dateValue) return false
+  selectedMidnight.setHours(0, 0, 0, 0)
+
+  const now = new Date()
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return selectedMidnight < todayMidnight
+}
+
 function formatDate(value, options = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) {
   return parseDate(value).toLocaleDateString('en-US', options)
 }
@@ -28,16 +45,34 @@ function formatTime(value) {
   return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${suffix}`
 }
 
+function eventCategory(schedule) {
+  const type = schedule.type.toLowerCase()
+  if (type.includes('maint') || type.includes('repair')) return 'Maintenance'
+  if (type.includes('inspect')) return 'Inspections'
+  return 'Sessions'
+}
+
 function eventClass(schedule) {
   if (schedule.status === 'Cancelled') return 'cancelled'
-  if (schedule.type.toLowerCase().includes('maint')) return 'maintenance'
-  if (schedule.type.toLowerCase().includes('appoint')) return 'appointment'
-  return 'session'
+  return eventCategory(schedule).toLowerCase()
+}
+
+function getAssetCode(schedule) {
+  return /\b[A-Z]{2,5}-\d{3}\b/.exec(schedule.equipment)?.[0] || ''
+}
+
+function getScheduleTooltip(schedule) {
+  return `${schedule.title}\n${formatTime(schedule.start)}–${formatTime(schedule.end)}\n${getAssetCode(schedule) || schedule.equipment}\n${schedule.location}`
 }
 
 function Calendar({ setPath }) {
-  const [schedules, setSchedules] = useState(() => initialSchedules.map((schedule) => ({ ...schedule })))
+  const { assets } = useStaffData()
+  const [schedules, setSchedules] = useState(() => {
+    const saved = localStorage.getItem(scheduleStorageKey)
+    return saved ? JSON.parse(saved) : initialSchedules.map((schedule) => ({ ...schedule }))
+  })
   const [view, setView] = useState('Month')
+  const todayIsoString = dateKey(new Date())
   const [month, setMonth] = useState(() => {
     const seedDate = firstScheduleDate ? parseDate(firstScheduleDate) : new Date()
     return new Date(seedDate.getFullYear(), seedDate.getMonth(), 1)
@@ -46,12 +81,55 @@ function Calendar({ setPath }) {
   const [mode, setMode] = useState('calendar')
   const [draft, setDraft] = useState(null)
   const [formError, setFormError] = useState('')
+  const [pastDateWarning, setPastDateWarning] = useState(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [savedSchedule, setSavedSchedule] = useState(null)
   const [selectedScheduleId, setSelectedScheduleId] = useState(null)
+  const [scheduleDraft, setScheduleDraft] = useState(null)
+  const [scheduleError, setScheduleError] = useState('')
+  const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('All')
+  const [scheduleToast, setScheduleToast] = useState('')
 
   const selectedSchedule = schedules.find((schedule) => schedule.id === selectedScheduleId)
   const monthLabel = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+  const filteredSchedules = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    return schedules
+      .filter((schedule) => {
+        const matchesCategory = categoryFilter === 'All' || eventCategory(schedule) === categoryFilter
+        const matchesSearch = !query || [
+          schedule.title,
+          schedule.equipment,
+          getAssetCode(schedule),
+          schedule.location,
+        ].some((value) => value?.toLowerCase().includes(query))
+        return matchesCategory && matchesSearch
+      })
+      .sort((first, second) => first.date.localeCompare(second.date) || first.start.localeCompare(second.start))
+  }, [schedules, search, categoryFilter])
+
+  useEffect(() => {
+    if (!scheduleToast) return undefined
+    const timeout = window.setTimeout(() => setScheduleToast(''), 3500)
+    return () => window.clearTimeout(timeout)
+  }, [scheduleToast])
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return
+      if (pastDateWarning) {
+        setPastDateWarning(null)
+      } else if (selectedScheduleId) {
+        setSelectedScheduleId(null)
+        setScheduleDraft(null)
+      } else if (mode === 'form') {
+        setConfirmDiscard(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [pastDateWarning, selectedScheduleId, mode])
 
   const monthCells = useMemo(() => {
     const first = new Date(month.getFullYear(), month.getMonth(), 1)
@@ -61,14 +139,14 @@ function Calendar({ setPath }) {
     return Array.from({ length: cellCount }, (_, index) => new Date(month.getFullYear(), month.getMonth(), index - offset + 1))
   }, [month])
 
-  const eventsByDate = useMemo(() => schedules.reduce((result, schedule) => {
+  const eventsByDate = useMemo(() => filteredSchedules.reduce((result, schedule) => {
     if (!result[schedule.date]) result[schedule.date] = []
     result[schedule.date].push(schedule)
     return result
-  }, {}), [schedules])
+  }, {}), [filteredSchedules])
 
   const selectedEvents = eventsByDate[selectedDate] || []
-  const monthEvents = schedules
+  const monthEvents = filteredSchedules
     .filter((schedule) => {
       const eventDate = parseDate(schedule.date)
       return eventDate.getFullYear() === month.getFullYear() && eventDate.getMonth() === month.getMonth()
@@ -85,7 +163,7 @@ function Calendar({ setPath }) {
     const anchor = parseDate(selectedDate)
     const monday = new Date(anchor)
     monday.setDate(anchor.getDate() - ((anchor.getDay() + 6) % 7))
-    return Array.from({ length: 5 }, (_, index) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index))
+    return Array.from({ length: 7 }, (_, index) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index))
   }, [selectedDate])
 
   const navigateMonth = (amount) => {
@@ -109,12 +187,16 @@ function Calendar({ setPath }) {
     }
   }
 
-  const startCreate = () => {
+  const startCreate = (date = selectedDate) => {
+    const today = dateKey(new Date())
+    const warningDate = isPastDate(date) ? date : null
+    setSelectedScheduleId(null)
+    setScheduleDraft(null)
     setDraft({
       title: '',
       equipment: '',
       type: 'Inspection appointment',
-      date: selectedDate || dateKey(new Date()),
+      date: warningDate ? today : date || today,
       start: '09:00',
       end: '10:00',
       location: labs[0],
@@ -123,6 +205,7 @@ function Calendar({ setPath }) {
       description: '',
     })
     setFormError('')
+    setPastDateWarning(warningDate)
     setMode('form')
   }
 
@@ -131,8 +214,17 @@ function Calendar({ setPath }) {
     setFormError('')
   }
 
+  const updateDraftDate = (dateValue) => {
+    updateDraft('date', dateValue)
+    if (isPastDate(dateValue)) setPastDateWarning(dateValue)
+  }
+
   const saveSchedule = (event) => {
     event.preventDefault()
+    if (isPastDate(draft.date)) {
+      setPastDateWarning(draft.date)
+      return
+    }
     if (draft.end <= draft.start) {
       setFormError('End time must be later than start time.')
       return
@@ -143,7 +235,14 @@ function Calendar({ setPath }) {
       return match ? Math.max(highest, Number(match[1])) : highest
     }, 0) + 1
     const saved = { ...draft, id: `SCH-${String(nextId).padStart(3, '0')}` }
-    setSchedules((current) => [...current, saved])
+    const nextSchedules = [...schedules, saved]
+    try {
+      localStorage.setItem(scheduleStorageKey, JSON.stringify(nextSchedules))
+    } catch (saveError) {
+      setFormError(saveError instanceof Error ? saveError.message : 'Schedule could not be saved.')
+      return
+    }
+    setSchedules(nextSchedules)
     setSelectedDate(saved.date)
     const savedDate = parseDate(saved.date)
     setMonth(new Date(savedDate.getFullYear(), savedDate.getMonth(), 1))
@@ -154,14 +253,62 @@ function Calendar({ setPath }) {
 
   const discardDraft = () => {
     setConfirmDiscard(false)
+    setPastDateWarning(null)
     setDraft(null)
     setFormError('')
     setMode('calendar')
   }
 
+  const setDraftDateToToday = () => {
+    const today = dateKey(new Date())
+    setDraft((current) => current ? { ...current, date: today } : current)
+    setPastDateWarning(null)
+    setFormError('')
+  }
+
   const openSchedule = (schedule) => {
     setSelectedScheduleId(schedule.id)
-    setMode('detail')
+    setScheduleDraft({ status: schedule.status, date: schedule.date })
+    setScheduleError('')
+  }
+
+  const saveScheduleDetails = (event) => {
+    event.preventDefault()
+    if (!selectedSchedule || !scheduleDraft) return
+
+    const updatedSchedule = { ...selectedSchedule, ...scheduleDraft }
+    const nextSchedules = schedules.map((schedule) => (
+      schedule.id === updatedSchedule.id ? updatedSchedule : schedule
+    ))
+    try {
+      localStorage.setItem(scheduleStorageKey, JSON.stringify(nextSchedules))
+    } catch (saveError) {
+      setScheduleError(saveError instanceof Error ? saveError.message : 'Schedule could not be updated.')
+      return
+    }
+
+    setSchedules(nextSchedules)
+    setSelectedDate(updatedSchedule.date)
+    const updatedDate = parseDate(updatedSchedule.date)
+    setMonth(new Date(updatedDate.getFullYear(), updatedDate.getMonth(), 1))
+    setScheduleToast(`${updatedSchedule.title} updated · ${updatedSchedule.status}`)
+    setSelectedScheduleId(null)
+    setScheduleDraft(null)
+    setScheduleError('')
+  }
+
+  const viewScheduleAsset = (schedule) => {
+    const assetCode = getAssetCode(schedule)
+    const equipmentName = schedule.equipment.split('·')[0].trim().toLowerCase()
+    const asset = assets.find((item) => item.id === assetCode)
+      || assets.find((item) => equipmentName && (
+        item.name.toLowerCase().includes(equipmentName) || equipmentName.includes(item.name.toLowerCase())
+      ))
+    const destination = asset?.id || assetCode
+      ? `/staff/inventory/${asset?.id || assetCode}`
+      : '/staff/inventory'
+    window.history.pushState({}, '', destination)
+    setPath(destination)
   }
 
   return (
@@ -170,142 +317,258 @@ function Calendar({ setPath }) {
         <div className="staff-schedule-page">
           <div className="staff-view-heading">
             <div><span className="staff-eyebrow">PLAN AHEAD</span><h1>Calendar</h1><p>Keep an eye on equipment events.</p></div>
-            <button type="button" className="staff-schedule-create-button" onClick={startCreate}>
+            <button type="button" className="staff-schedule-create-button" onClick={() => startCreate()}>
               <span aria-hidden="true">+</span> New schedule
             </button>
           </div>
 
-          <section className="staff-schedule-calendar">
-            <div className="staff-schedule-calendar-toolbar">
-              <div className="staff-schedule-month-controls">
-                <button type="button" aria-label="Previous month" onClick={() => navigateMonth(-1)}>‹</button>
-                <h2>{monthLabel}</h2>
-                <button type="button" aria-label="Next month" onClick={() => navigateMonth(1)}>›</button>
+          <div className="staff-schedule-layout">
+            <section className="staff-schedule-calendar">
+              <div className="staff-schedule-calendar-toolbar">
+                <div className="staff-schedule-month-controls">
+                  <button type="button" aria-label="Previous month" onClick={() => navigateMonth(-1)}>‹</button>
+                  <h2>{monthLabel}</h2>
+                  <button type="button" aria-label="Next month" onClick={() => navigateMonth(1)}>›</button>
+                </div>
+                <div className="staff-schedule-view-controls">
+                  <div className="staff-schedule-view-switch" role="group" aria-label="Calendar view">
+                    {calendarViews.map((calendarView) => (
+                      <button
+                        type="button"
+                        key={calendarView}
+                        className={view === calendarView ? 'active' : ''}
+                        aria-pressed={view === calendarView}
+                        onClick={() => setView(calendarView)}
+                      >
+                        {calendarView}
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" className="staff-schedule-today" onClick={goToToday}>Today</button>
+                </div>
               </div>
-              <div className="staff-schedule-view-controls">
-                <div className="staff-schedule-view-switch" role="group" aria-label="Calendar view">
-                  {calendarViews.map((calendarView) => (
+
+              <div className="staff-schedule-filter-bar">
+                <label className="staff-schedule-search">
+                  <StaffIcon name="search" />
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    aria-label="Search schedules by equipment, asset code, or room"
+                    placeholder="Search equipment, asset code, or room"
+                  />
+                </label>
+                <div className="staff-schedule-category-filters" role="group" aria-label="Filter schedules by category">
+                  {scheduleCategories.map((category) => (
                     <button
                       type="button"
-                      key={calendarView}
-                      className={view === calendarView ? 'active' : ''}
-                      aria-pressed={view === calendarView}
-                      onClick={() => setView(calendarView)}
+                      key={category}
+                      className={`staff-schedule-category-pill ${category.toLowerCase()}${categoryFilter === category ? ' active' : ''}`}
+                      aria-pressed={categoryFilter === category}
+                      onClick={() => setCategoryFilter(category)}
                     >
-                      {calendarView}
+                      {category !== 'All' && <i aria-hidden="true" />}
+                      {category}
                     </button>
                   ))}
                 </div>
-                <button type="button" className="staff-schedule-today" onClick={goToToday}>Today</button>
               </div>
-            </div>
 
-            {view === 'Month' && (
-              <div className="staff-schedule-month-grid" key={monthLabel} aria-label={`${monthLabel} calendar`}>
-                {weekdays.map((weekday) => <span className="staff-schedule-weekday" key={weekday}>{weekday}</span>)}
-                {monthCells.map((date) => {
-                  const key = dateKey(date)
-                  const dayEvents = eventsByDate[key] || []
-                  const isCurrentMonth = date.getMonth() === month.getMonth()
-                  const today = new Date()
-                  const isToday = dateKey(today) === key
-                  const dayClasses = [
-                    'staff-schedule-day',
-                    !isCurrentMonth && 'outside',
-                    selectedDate === key && 'selected',
-                    isToday && 'today',
-                  ].filter(Boolean).join(' ')
+              {view === 'Month' && (
+                <div className="staff-schedule-month-grid" key={monthLabel} aria-label={`${monthLabel} calendar`}>
+                  {weekdays.map((weekday) => <span className="staff-schedule-weekday" key={weekday}>{weekday}</span>)}
+                  {monthCells.map((date) => {
+                    const key = dateKey(date)
+                    const dayEvents = eventsByDate[key] || []
+                    const isCurrentMonth = date.getMonth() === month.getMonth()
+                    const isToday = dateKey(new Date()) === key
+                    const dayClasses = [
+                      'staff-schedule-day',
+                      !isCurrentMonth && 'outside',
+                      selectedDate === key && 'selected',
+                      isToday && 'today',
+                    ].filter(Boolean).join(' ')
 
-                  return (
-                    <button
-                      type="button"
-                      key={key}
-                      className={dayClasses}
-                      aria-label={`${formatDate(key)}${dayEvents.length ? `, ${dayEvents.length} scheduled ${dayEvents.length === 1 ? 'event' : 'events'}` : ''}`}
-                      aria-pressed={selectedDate === key}
-                      aria-current={isToday ? 'date' : undefined}
-                      onClick={() => selectDate(date)}
-                    >
-                      <span className="staff-schedule-day-number">{date.getDate()}</span>
-                      <span className="staff-schedule-day-events">
-                        {dayEvents.slice(0, 2).map((schedule) => (
-                          <span className={`staff-schedule-day-event ${eventClass(schedule)}`} key={schedule.id}>
-                            {schedule.title}
-                          </span>
-                        ))}
-                        {dayEvents.length > 2 && <span className="staff-schedule-day-more">+{dayEvents.length - 2} more</span>}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-
-            {view === 'Week' && (
-              <div className="staff-schedule-week-grid" key={dateKey(weekDays[0])}>
-                {weekDays.map((date) => {
-                  const key = dateKey(date)
-                  const dayEvents = eventsByDate[key] || []
-                  return (
-                    <section className="staff-schedule-week-day" key={key}>
-                      <button type="button" className={selectedDate === key ? 'active' : ''} onClick={() => selectDate(date)}>
-                        <span>{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                        <strong>{date.getDate()}</strong>
-                      </button>
-                      <div className="staff-schedule-week-events">
-                        {dayEvents.length ? dayEvents.map((schedule) => (
-                          <button
-                            type="button"
-                            className={`staff-schedule-week-event ${eventClass(schedule)}`}
-                            key={schedule.id}
-                            onClick={() => openSchedule(schedule)}
-                          >
-                            <strong>{schedule.title}</strong>
-                            <span>{formatTime(schedule.start)}</span>
-                          </button>
-                        )) : <span className="staff-schedule-week-empty">No events</span>}
+                    return (
+                      <div className={dayClasses} key={key} onDoubleClick={() => startCreate(key)}>
+                        <button
+                          type="button"
+                          className="staff-schedule-day-select"
+                          aria-label={`Select ${formatDate(key)}${dayEvents.length ? `, ${dayEvents.length} events` : ''}`}
+                          aria-pressed={selectedDate === key}
+                          aria-current={isToday ? 'date' : undefined}
+                          onClick={() => selectDate(date)}
+                        >
+                          <span className="staff-schedule-day-number">{date.getDate()}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="staff-schedule-day-add"
+                          aria-label={`Add schedule for ${formatDate(key)}`}
+                          title="Add schedule"
+                          onClick={() => startCreate(key)}
+                        >
+                          +
+                        </button>
+                        <span className="staff-schedule-day-events">
+                          {dayEvents.slice(0, 3).map((schedule) => (
+                            <button
+                              type="button"
+                              className={`staff-schedule-day-event ${eventClass(schedule)}`}
+                              key={schedule.id}
+                              title={getScheduleTooltip(schedule)}
+                              aria-label={getScheduleTooltip(schedule)}
+                              data-tooltip={getScheduleTooltip(schedule)}
+                              onClick={() => openSchedule(schedule)}
+                              onDoubleClick={(event) => event.stopPropagation()}
+                            >
+                              {schedule.title}
+                            </button>
+                          ))}
+                          {dayEvents.length > 3 && (
+                            <button type="button" className="staff-schedule-day-more" onClick={() => selectDate(date)}>
+                              +{dayEvents.length - 3} more
+                            </button>
+                          )}
+                        </span>
                       </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {view === 'Week' && (
+                <div className="staff-schedule-week-grid" key={dateKey(weekDays[0])}>
+                  {weekDays.map((date) => {
+                    const key = dateKey(date)
+                    const dayEvents = eventsByDate[key] || []
+                    return (
+                      <section className="staff-schedule-week-day" key={key}>
+                        <button type="button" className={selectedDate === key ? 'active' : ''} onClick={() => selectDate(date)}>
+                          <span>{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                          <strong>{date.getDate()}</strong>
+                        </button>
+                        <div className="staff-schedule-week-events">
+                          {dayEvents.length ? dayEvents.map((schedule) => (
+                            <button
+                              type="button"
+                              className={`staff-schedule-week-event ${eventClass(schedule)}`}
+                              key={schedule.id}
+                              title={getScheduleTooltip(schedule)}
+                              onClick={() => openSchedule(schedule)}
+                            >
+                              <strong>{schedule.title}</strong>
+                              <span>{formatTime(schedule.start)}</span>
+                            </button>
+                          )) : <span className="staff-schedule-week-empty">No events</span>}
+                        </div>
+                      </section>
+                    )
+                  })}
+                </div>
+              )}
+
+              {view === 'Agenda' && (
+                <div className="staff-schedule-agenda-list">
+                  {Object.entries(agendaGroups).length ? Object.entries(agendaGroups).map(([date, daySchedules]) => (
+                    <section className="staff-schedule-agenda-day" key={date}>
+                      <button type="button" className="staff-schedule-agenda-date" onClick={() => selectDate(parseDate(date))}>
+                        <span>{formatDate(date, { weekday: 'long' })}</span>
+                        <strong>{formatDate(date, { month: 'long', day: 'numeric', year: 'numeric' })}</strong>
+                      </button>
+                      {daySchedules.map((schedule) => (
+                        <ScheduleCard key={schedule.id} schedule={schedule} onClick={() => openSchedule(schedule)} />
+                      ))}
                     </section>
-                  )
-                })}
-              </div>
-            )}
+                  )) : <EmptyScheduleMessage message="No schedules match these filters." />}
+                </div>
+              )}
+            </section>
 
-            {view === 'Agenda' && (
-              <div className="staff-schedule-agenda-list">
-                {Object.entries(agendaGroups).length ? Object.entries(agendaGroups).map(([date, daySchedules]) => (
-                  <section className="staff-schedule-agenda-day" key={date}>
-                    <button type="button" className="staff-schedule-agenda-date" onClick={() => selectDate(parseDate(date))}>
-                      <span>{formatDate(date, { weekday: 'long' })}</span>
-                      <strong>{formatDate(date, { month: 'long', day: 'numeric', year: 'numeric' })}</strong>
-                    </button>
-                    {daySchedules.map((schedule) => (
-                      <ScheduleCard key={schedule.id} schedule={schedule} onClick={() => openSchedule(schedule)} />
-                    ))}
-                  </section>
-                )) : <EmptyScheduleMessage message="No schedules this month." />}
-              </div>
-            )}
-          </section>
-
-          {view !== 'Agenda' && (
-            <section className="staff-schedule-selected-agenda" aria-live="polite">
+            <aside className="staff-schedule-selected-agenda" aria-live="polite">
               <div className="staff-schedule-agenda-heading">
                 <div><span>DAILY AGENDA</span><h2>{formatDate(selectedDate)}</h2></div>
                 <span className="staff-schedule-event-count">{selectedEvents.length} {selectedEvents.length === 1 ? 'event' : 'events'}</span>
               </div>
               {selectedEvents.length ? selectedEvents.map((schedule) => (
                 <ScheduleCard key={schedule.id} schedule={schedule} onClick={() => openSchedule(schedule)} />
-              )) : <EmptyScheduleMessage message="No schedules for this date." />}
-            </section>
+              )) : (
+                <div className="staff-schedule-empty">
+                  <span className="staff-schedule-empty-icon"><StaffIcon name="calendar" /></span>
+                  <strong>{search || categoryFilter !== 'All' ? 'No matching events for this date.' : 'No schedules for this date.'}</strong>
+                  <button type="button" className="staff-schedule-empty-add" onClick={() => startCreate(selectedDate)}>
+                    + Add event for {formatDate(selectedDate, { month: 'short', day: 'numeric' })}
+                  </button>
+                </div>
+              )}
+            </aside>
+          </div>
+
+          {selectedSchedule && scheduleDraft && (
+            <div className="staff-schedule-drawer-scrim" role="presentation" onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setSelectedScheduleId(null)
+                setScheduleDraft(null)
+              }
+            }}>
+              <aside className="staff-schedule-drawer" role="dialog" aria-modal="true" aria-labelledby="staff-schedule-drawer-title">
+                <div className="staff-schedule-drawer-header">
+                  <span className={`staff-schedule-category-mark ${eventCategory(selectedSchedule).toLowerCase()}`} />
+                  <span>{eventCategory(selectedSchedule)} · {selectedSchedule.id}</span>
+                  <button
+                    type="button"
+                    className="staff-repair-modal-close"
+                    aria-label="Close event details"
+                    onClick={() => { setSelectedScheduleId(null); setScheduleDraft(null) }}
+                  >
+                    ×
+                  </button>
+                </div>
+                <h2 id="staff-schedule-drawer-title">{selectedSchedule.title}</h2>
+                <p className="staff-schedule-drawer-equipment">{selectedSchedule.equipment}</p>
+                <dl className="staff-schedule-drawer-details">
+                  <div><dt>Time</dt><dd>{formatTime(selectedSchedule.start)}–{formatTime(selectedSchedule.end)}</dd></div>
+                  <div><dt>Room</dt><dd>{selectedSchedule.location}</dd></div>
+                  <div><dt>Coordinator</dt><dd>{selectedSchedule.coordinator || 'Not specified'}</dd></div>
+                </dl>
+                {selectedSchedule.description && <p className="staff-schedule-drawer-description">{selectedSchedule.description}</p>}
+                <form className="staff-schedule-drawer-form" onSubmit={saveScheduleDetails}>
+                  <label>Status
+                    <select
+                      value={scheduleDraft.status}
+                      onChange={(event) => setScheduleDraft((current) => ({ ...current, status: event.target.value }))}
+                    >
+                      {[...new Set([scheduleDraft.status, ...scheduleStatuses])].map((status) => <option key={status}>{status}</option>)}
+                    </select>
+                  </label>
+                  <label>Reschedule date
+                    <input
+                      type="date"
+                      value={scheduleDraft.date}
+                      onChange={(event) => setScheduleDraft((current) => ({ ...current, date: event.target.value }))}
+                      required
+                    />
+                  </label>
+                  {scheduleError && <p className="staff-schedule-form-error" role="alert">{scheduleError}</p>}
+                  <button type="submit" className="staff-schedule-submit-button">Save changes</button>
+                  <button type="button" className="staff-schedule-view-asset" onClick={() => viewScheduleAsset(selectedSchedule)}>
+                    View Asset <span aria-hidden="true">→</span>
+                  </button>
+                </form>
+              </aside>
+            </div>
           )}
         </div>
       )}
 
       {mode === 'form' && draft && (
-        <div className="staff-schedule-form-page">
+        <div className="staff-schedule-form-scrim" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setConfirmDiscard(true)
+        }}>
+          <section className="staff-schedule-form-page" role="dialog" aria-modal="true" aria-labelledby="staff-schedule-form-title">
           <button type="button" className="staff-schedule-back" onClick={() => setConfirmDiscard(true)}>‹ <span>Calendar</span></button>
-          <div className="staff-schedule-form-heading"><span>DRAFT</span><h1>Create Schedule</h1><p>Plan an equipment session, inspection, or maintenance appointment.</p></div>
+          <div className="staff-schedule-form-heading"><span>DRAFT</span><h1 id="staff-schedule-form-title">Create Schedule</h1><p>Plan an equipment session, inspection, or maintenance appointment.</p></div>
           <form className="staff-schedule-form" onSubmit={saveSchedule}>
             <label>Title *<input value={draft.title} onChange={(event) => updateDraft('title', event.target.value)} placeholder="e.g. Projector inspection" required /></label>
             <label>Schedule type
@@ -320,10 +583,26 @@ function Calendar({ setPath }) {
             <label>Equipment *
               <select value={draft.equipment} onChange={(event) => updateDraft('equipment', event.target.value)} required>
                 <option value="">Select equipment</option>
-                {initialEquipment.map((asset) => <option key={asset.id} value={`${asset.name} · ${asset.id}`}>{asset.name} · {asset.id}</option>)}
+                {assets.map((asset) => <option key={asset.id} value={`${asset.name} · ${asset.id}`}>{asset.name} · {asset.id}</option>)}
               </select>
             </label>
-            <label>Date *<input type="date" value={draft.date} onChange={(event) => updateDraft('date', event.target.value)} required /></label>
+            <label>Date *<input
+              type="date"
+              min={todayIsoString}
+              value={draft.date}
+              onChange={(event) => updateDraftDate(event.target.value)}
+              onBlur={(event) => {
+                const dateValue = event.currentTarget.value
+                if (!pastDateWarning && isPastDate(dateValue)) setPastDateWarning(dateValue)
+              }}
+              onInvalid={(event) => {
+                if (isPastDate(event.currentTarget.value)) {
+                  event.preventDefault()
+                  setPastDateWarning(event.currentTarget.value)
+                }
+              }}
+              required
+            /></label>
             <div className="staff-schedule-time-fields">
               <label>Start time *<input type="time" value={draft.start} onChange={(event) => updateDraft('start', event.target.value)} required /></label>
               <label>End time *<input type="time" value={draft.end} onChange={(event) => updateDraft('end', event.target.value)} required /></label>
@@ -341,32 +620,7 @@ function Calendar({ setPath }) {
               <button type="submit" className="staff-schedule-submit-button">Create Schedule</button>
             </div>
           </form>
-        </div>
-      )}
-
-      {mode === 'detail' && selectedSchedule && (
-        <div className="staff-schedule-detail-page">
-          <button type="button" className="staff-schedule-back" onClick={() => setMode('calendar')}>‹ <span>Calendar</span></button>
-          <div className={`staff-schedule-detail-banner ${eventClass(selectedSchedule)}`}>
-            <span>Schedule details</span>
-            <strong>{selectedSchedule.status}</strong>
-          </div>
-          <article className="staff-schedule-detail-card">
-            <span className="staff-schedule-detail-type">{selectedSchedule.type}</span>
-            <h1>{selectedSchedule.title}</h1>
-            <p>{selectedSchedule.equipment}</p>
-            <dl>
-              <div><dt>Date</dt><dd>{formatDate(selectedSchedule.date)}</dd></div>
-              <div><dt>Time</dt><dd>{formatTime(selectedSchedule.start)}–{formatTime(selectedSchedule.end)}</dd></div>
-              <div><dt>Location</dt><dd>{selectedSchedule.location}</dd></div>
-              <div><dt>Participant / coordinator</dt><dd>{selectedSchedule.coordinator || 'Not specified'}</dd></div>
-            </dl>
-          </article>
-          <article className="staff-schedule-detail-description">
-            <h2>Description</h2>
-            <p>{selectedSchedule.description || 'No description provided.'}</p>
-          </article>
-          <button type="button" className="staff-schedule-submit-button staff-schedule-return" onClick={() => setMode('calendar')}>Return to calendar</button>
+          </section>
         </div>
       )}
 
@@ -382,6 +636,25 @@ function Calendar({ setPath }) {
         </div>
       )}
 
+      {pastDateWarning && (
+        <div className="staff-schedule-modal-scrim staff-schedule-past-date-scrim" role="presentation">
+          <section className="staff-schedule-modal staff-schedule-past-date-warning" role="alertdialog" aria-modal="true" aria-labelledby="past-date-title">
+            <span className="staff-schedule-modal-icon">!</span>
+            <h2 id="past-date-title">Past dates can't be scheduled</h2>
+            <p>
+              Schedules can only be set for <strong>today or future dates</strong>. The selected date,{' '}
+              <strong>{formatDate(pastDateWarning, { month: '2-digit', day: '2-digit', year: 'numeric' })}</strong>,
+              is before today, <strong>{formatDate(dateKey(new Date()), { month: '2-digit', day: '2-digit', year: 'numeric' })}</strong>.
+              Past dates cannot be scheduled.
+            </p>
+            <button type="button" className="staff-schedule-modal-primary" onClick={setDraftDateToToday}>Set to Today</button>
+            <button type="button" className="staff-schedule-modal-secondary" onClick={() => setPastDateWarning(null)}>
+              Close
+            </button>
+          </section>
+        </div>
+      )}
+
       {savedSchedule && (
         <div className="staff-schedule-modal-scrim" role="presentation">
           <section className="staff-schedule-modal staff-schedule-success" role="dialog" aria-modal="true" aria-labelledby="schedule-saved-title">
@@ -391,6 +664,9 @@ function Calendar({ setPath }) {
             <button type="button" className="staff-schedule-modal-primary" onClick={() => setSavedSchedule(null)}>Back to Calendar</button>
           </section>
         </div>
+      )}
+      {scheduleToast && (
+        <div className="staff-schedule-toast" role="status" aria-live="polite">{scheduleToast}</div>
       )}
     </StaffLayout>
   )

@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import StaffReportCard from './StaffReportCard.jsx'
 import EquipmentUpdateButton from './EquipmentUpdateButton.jsx'
-import { getStaffEquipment, getStaffTickets } from './staffMaintenance.js'
+import { useStaffData } from './useStaffData.js'
+import { getStatusStyle, normalizeStatus, STATUS_CONFIG } from './staffStatusConfig.js'
 import { downloadPdf } from '../../utils/pdfExport.js'
 
 function Notifications({ setPath, reportId }) {
-  const tickets = getStaffTickets()
-  const [equipmentList, setEquipmentList] = useState(getStaffEquipment)
-  const needsAction = tickets.filter((ticket) => ticket.status === 'Unassigned')
+  const { assets: equipmentList, tasks: tickets } = useStaffData()
+  const needsAction = tickets.filter((ticket) => STATUS_CONFIG[normalizeStatus(ticket.status)]?.needsAction)
   const recentReports = [...tickets].sort((first, second) => new Date(second.date) - new Date(first.date))
   const selectedReport = tickets.find((ticket) => ticket.id === reportId)
   const selectedEquipment = selectedReport && equipmentList.find((asset) => asset.id === selectedReport.assetId)
@@ -132,11 +132,11 @@ function Notifications({ setPath, reportId }) {
                 <h2 className="staff-report-modal-reveal" id="staff-report-view-modal-title">Report details</h2>
                 <p className="staff-report-view-modal-reference">{selectedReport.id} · Reported {selectedReport.date}</p>
 
-                <section className={`staff-report-detail-card staff-report-detail-status-${selectedReport.status.toLowerCase()} staff-report-modal-reveal`}>
+                <section className={`staff-report-detail-card staff-report-detail-status-${selectedReport.status.toLowerCase()} staff-report-modal-reveal`} style={getStatusStyle(selectedReport.status)}>
                   <div className="staff-report-card-top">
                     <span className="staff-report-id">{selectedReport.id}</span>
-                    <span className={`staff-report-status-badge ${selectedReport.status.toLowerCase()}`}>
-                      {selectedReport.status === 'Unassigned' ? 'Needs assignment' : selectedReport.status}
+                    <span className={`staff-report-status-badge ${selectedReport.status.toLowerCase()}`} style={getStatusStyle(selectedReport.status)}>
+                      {STATUS_CONFIG[normalizeStatus(selectedReport.status)]?.label || selectedReport.status}
                     </span>
                   </div>
                   <h3>{selectedReport.asset}</h3>
@@ -149,7 +149,7 @@ function Notifications({ setPath, reportId }) {
 
                 <section className="staff-report-detail-card staff-report-status-card staff-report-modal-reveal">
                   <span className="staff-eyebrow">CURRENT STATUS</span>
-                  <h3>{selectedReport.status === 'Unassigned' ? 'Needs assignment' : selectedReport.status}</h3>
+                  <h3>{STATUS_CONFIG[normalizeStatus(selectedReport.status)]?.label || selectedReport.status}</h3>
                   <div className="staff-report-detail-fields">
                     <div><span>Severity</span><strong>{selectedReport.severity}</strong></div>
                     <div><span>Reported by</span><strong>{selectedReport.reporter}</strong></div>
@@ -168,7 +168,6 @@ function Notifications({ setPath, reportId }) {
                       asset={selectedEquipment}
                       className="staff-task-update-button"
                       label="Update asset"
-                      onUpdated={() => setEquipmentList(getStaffEquipment())}
                       relatedTasks={tickets.filter((ticket) => ticket.assetId === selectedReport.assetId)}
                       onOpenRepair={openRepairDetails}
                     />
