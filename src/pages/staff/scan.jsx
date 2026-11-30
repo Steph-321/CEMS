@@ -3,6 +3,7 @@ import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import { createStaffTicket, getStaffEquipment } from './staffMaintenance.js'
 
 const severityOptions = ['Low', 'Medium', 'High', 'Critical']
+const reportTransitionDuration = 300
 
 function findEquipment(value, equipmentList) {
   const candidates = value.trim().toLowerCase().split(/[^a-z0-9_-]+/).filter(Boolean)
@@ -21,6 +22,7 @@ function Scan({ setPath }) {
   const videoRef = useRef(null)
   const reportPanelRef = useRef(null)
   const reportCloseTimeoutRef = useRef(null)
+  const reportScrollTopRef = useRef(0)
   const scannerControlsRef = useRef(null)
   const scanSessionRef = useRef(0)
   const scrollPositionRef = useRef(0)
@@ -95,6 +97,7 @@ function Scan({ setPath }) {
       window.clearTimeout(reportCloseTimeoutRef.current)
       reportCloseTimeoutRef.current = null
     }
+    reportScrollTopRef.current = document.querySelector('.staff-notifications')?.scrollTop || 0
     setReportMounted(true)
     setReportClosing(false)
     setReportOpen(true)
@@ -103,7 +106,13 @@ function Scan({ setPath }) {
   const closeReport = () => {
     setReportOpen(false)
     setReportClosing(true)
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const notifications = document.querySelector('.staff-notifications')
+    notifications?.scrollTo({
+      top: reportScrollTopRef.current,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    })
+    if (prefersReducedMotion) {
       setReportMounted(false)
       setReportClosing(false)
       return
@@ -112,7 +121,7 @@ function Scan({ setPath }) {
       setReportMounted(false)
       setReportClosing(false)
       reportCloseTimeoutRef.current = null
-    }, 240)
+    }, reportTransitionDuration)
   }
 
   const applyScannedCode = (value) => {
@@ -289,11 +298,12 @@ function Scan({ setPath }) {
     error: 'Camera unavailable',
   }[cameraState]
   const cameraDescription = cameraMessage || 'Allow camera access, then point your camera at an equipment QR code.'
-  const fabVisible = floatingButtonVisible || reportOpen
+  const fabClosing = reportMounted && !reportOpen
+  const fabVisible = floatingButtonVisible || reportMounted
   const floatingAction = (
     <button
       type="button"
-      className={`staff-scan-fab ${fabVisible ? 'visible' : 'hidden'} ${reportOpen ? 'open' : ''}`}
+      className={`staff-scan-fab ${fabVisible ? 'visible' : 'hidden'} ${reportOpen ? 'open' : ''} ${fabClosing ? 'closing' : ''}`}
       aria-label={reportOpen ? 'Close report details' : 'Add equipment manually'}
       aria-expanded={reportOpen}
       aria-hidden={!fabVisible}
@@ -322,7 +332,13 @@ function Scan({ setPath }) {
             <span className="staff-scan-target" aria-hidden="true" />
           ) : (
             <div className="staff-scan-camera-placeholder">
-              <span><StaffIcon name="scan" /></span>
+              <span className="staff-scan-viewfinder" aria-hidden="true">
+                <i className="staff-scan-viewfinder-corner top-left" />
+                <i className="staff-scan-viewfinder-corner top-right" />
+                <i className="staff-scan-viewfinder-corner bottom-left" />
+                <i className="staff-scan-viewfinder-corner bottom-right" />
+                <StaffIcon name="scan" />
+              </span>
               <strong>Position a QR code in view</strong>
             </div>
           )}
