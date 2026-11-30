@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import StaffReportCard from './StaffReportCard.jsx'
@@ -12,14 +12,26 @@ function Notifications({ setPath, reportId }) {
   const recentReports = [...tickets].sort((first, second) => new Date(second.date) - new Date(first.date))
   const selectedReport = tickets.find((ticket) => ticket.id === reportId)
   const selectedEquipment = selectedReport && equipmentList.find((asset) => asset.id === selectedReport.assetId)
+  const [closingReportId, setClosingReportId] = useState(null)
 
-  const navigate = (path) => {
+  const navigate = useCallback((path) => {
     window.history.pushState({}, '', path)
     setPath(path)
-  }
+  }, [setPath])
 
   const viewReport = (ticketId) => navigate(`/staff/notifications/${ticketId}`)
   const openRepairDetails = (ticketId) => navigate(`/staff/repair/${ticketId}`)
+  const closeReport = useCallback(() => {
+    setClosingReportId(reportId)
+    window.setTimeout(() => navigate('/staff/notifications'), 180)
+  }, [navigate, reportId])
+
+  useEffect(() => {
+    if (!reportId) return undefined
+    const onKeyDown = (event) => { if (event.key === 'Escape') closeReport() }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [reportId, closeReport])
 
   return (
     <StaffLayout setPath={setPath} activePath="notifications">
@@ -77,16 +89,22 @@ function Notifications({ setPath, reportId }) {
         Report an equipment issue
       </button>
       {reportId && createPortal(
-        <div className="staff-report-view-modal-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) navigate('/staff/notifications') }}>
-          <section className="staff-report-view-modal" role="dialog" aria-modal="true" aria-labelledby="staff-report-view-modal-title">
+        <div className={`staff-report-view-modal-scrim${closingReportId === reportId ? ' is-closing' : ''}`} onMouseDown={(event) => { if (event.target === event.currentTarget) closeReport() }}>
+          <section className="staff-report-view-modal" role="dialog" aria-modal="true" aria-labelledby="staff-report-view-modal-title" onClickCapture={(event) => {
+            if (event.target.closest('.staff-repair-modal-close')) {
+              event.preventDefault()
+              event.stopPropagation()
+              closeReport()
+            }
+          }}>
             <button type="button" className="staff-repair-modal-close" aria-label="Close report details" onClick={() => navigate('/staff/notifications')}>×</button>
             {selectedReport ? (
               <>
-                <span className="staff-eyebrow">MAINTENANCE REPORT</span>
-                <h2 id="staff-report-view-modal-title">Report details</h2>
+                <span className="staff-eyebrow staff-report-modal-reveal">MAINTENANCE REPORT</span>
+                <h2 className="staff-report-modal-reveal" id="staff-report-view-modal-title">Report details</h2>
                 <p className="staff-report-view-modal-reference">{selectedReport.id} · Reported {selectedReport.date}</p>
 
-                <section className={`staff-report-detail-card staff-report-detail-status-${selectedReport.status.toLowerCase()}`}>
+                <section className={`staff-report-detail-card staff-report-detail-status-${selectedReport.status.toLowerCase()} staff-report-modal-reveal`}>
                   <div className="staff-report-card-top">
                     <span className="staff-report-id">{selectedReport.id}</span>
                     <span className={`staff-report-status-badge ${selectedReport.status.toLowerCase()}`}>
@@ -101,7 +119,7 @@ function Notifications({ setPath, reportId }) {
                   </div>
                 </section>
 
-                <section className="staff-report-detail-card staff-report-status-card">
+                <section className="staff-report-detail-card staff-report-status-card staff-report-modal-reveal">
                   <span className="staff-eyebrow">CURRENT STATUS</span>
                   <h3>{selectedReport.status === 'Unassigned' ? 'Needs assignment' : selectedReport.status}</h3>
                   <div className="staff-report-detail-fields">
@@ -113,7 +131,7 @@ function Notifications({ setPath, reportId }) {
                   </div>
                 </section>
 
-                <div className="staff-report-view-modal-actions">
+                <div className="staff-report-view-modal-actions staff-report-modal-reveal">
                   {selectedEquipment ? (
                     <EquipmentUpdateButton
                       asset={selectedEquipment}

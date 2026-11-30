@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { StaffIcon } from './StaffLayout.jsx'
 
 function StaffReportCard({ ticket, onView, needsAction = false }) {
+  const [isPressed, setIsPressed] = useState(false)
   const statusLabel = ticket.status === 'Unassigned' ? 'Needs assignment' : ticket.status
   const iconState = needsAction ? 'attention' : ticket.status.toLowerCase()
   const cardStateClass = needsAction
@@ -30,7 +32,11 @@ function StaffReportCard({ ticket, onView, needsAction = false }) {
         )}
         <small>{ticket.date}</small>
       </div>
-      <button className="staff-report-view" type="button" onClick={() => onView(ticket.id)} aria-label={`View report ${ticket.id}`}>
+      <button className={`staff-report-view${isPressed ? ' is-pressed' : ''}`} type="button" onClick={() => {
+        if (isPressed) return
+        setIsPressed(true)
+        window.setTimeout(() => { setIsPressed(false); onView(ticket.id) }, 90)
+      }} aria-label={`View report ${ticket.id}`}>
         View report <span aria-hidden="true">→</span>
       </button>
     </article>
