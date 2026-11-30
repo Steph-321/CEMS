@@ -4,6 +4,7 @@ import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import StaffReportCard from './StaffReportCard.jsx'
 import EquipmentUpdateButton from './EquipmentUpdateButton.jsx'
 import { getStaffEquipment, getStaffTickets } from './staffMaintenance.js'
+import { downloadPdf } from '../../utils/pdfExport.js'
 
 function Notifications({ setPath, reportId }) {
   const tickets = getStaffTickets()
@@ -19,12 +20,39 @@ function Notifications({ setPath, reportId }) {
     setPath(path)
   }, [setPath])
 
-  const viewReport = (ticketId) => navigate(`/staff/notifications/${ticketId}`)
+  const viewReport = (ticketId) => {
+    setClosingReportId(null)
+    navigate(`/staff/notifications/${ticketId}`)
+  }
   const openRepairDetails = (ticketId) => navigate(`/staff/repair/${ticketId}`)
   const closeReport = useCallback(() => {
+    if (!reportId || closingReportId === reportId) return
     setClosingReportId(reportId)
     window.setTimeout(() => navigate('/staff/notifications'), 180)
-  }, [navigate, reportId])
+  }, [closingReportId, navigate, reportId])
+
+  const exportReportLog = () => {
+    if (!selectedReport) return
+    const logEntries = selectedReport.logEntries || selectedReport.logs || selectedReport.history || []
+    const entries = Array.isArray(logEntries) && logEntries.length
+      ? logEntries.map((entry) => typeof entry === 'string' ? entry : `${entry.date || entry.timestamp || 'Log entry'} — ${entry.message || entry.description || JSON.stringify(entry)}`)
+      : ['No log entries recorded.']
+    downloadPdf(`${selectedReport.id}-maintenance-log.pdf`, 'CEMS Maintenance Report Log', [
+      { heading: 'Report details', lines: [
+        `Task ID: ${selectedReport.id}`,
+        `Asset: ${selectedReport.asset}`,
+        `Asset code: ${selectedReport.assetId}`,
+        `Reported issue: ${selectedReport.issue}`,
+        `Current status: ${selectedReport.status}`,
+        `Severity: ${selectedReport.severity}`,
+        `Reported by: ${selectedReport.reporter}`,
+        `Assigned technician: ${selectedReport.technician}`,
+        `Report date: ${selectedReport.date}`,
+        `Reported details: ${selectedReport.description || 'No description supplied.'}`,
+      ] },
+      { heading: 'Log history', lines: entries },
+    ])
+  }
 
   useEffect(() => {
     if (!reportId) return undefined
@@ -132,6 +160,9 @@ function Notifications({ setPath, reportId }) {
                 </section>
 
                 <div className="staff-report-view-modal-actions staff-report-modal-reveal">
+                  <button type="button" className="staff-report-export-button" onClick={exportReportLog}>
+                    Export log
+                  </button>
                   {selectedEquipment ? (
                     <EquipmentUpdateButton
                       asset={selectedEquipment}

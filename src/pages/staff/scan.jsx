@@ -112,7 +112,7 @@ function Scan({ setPath }) {
       setReportMounted(false)
       setReportClosing(false)
       reportCloseTimeoutRef.current = null
-    }, 220)
+    }, 240)
   }
 
   const applyScannedCode = (value) => {

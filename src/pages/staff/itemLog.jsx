@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import { getStaffEquipment } from './staffMaintenance.js'
+import { downloadPdf } from '../../utils/pdfExport.js'
 
 const tabs = [
   { id: 'usage', label: 'Usage' },
@@ -63,18 +64,34 @@ function ItemLog({ setPath, assetId }) {
   const copy = tabCopy[activeTab]
 
   const exportAllLogs = () => {
-    const printWindow = window.open('', '_blank')
-    if (!printWindow) {
-      window.alert('Allow pop-ups for this site to open the PDF-ready item log.')
-      return
-    }
+    const sections = tabs.map((tab) => {
+      const log = tabCopy[tab.id]
+      const lines = [`Status: ${log.status}`, `Date: ${log.date}`, log.detail]
+      if (tab.id === 'maintenance') lines.push('Compressor noise assessment; cooling performance check; filter and drainage inspection.')
+      else lines.push(`No additional ${tab.label.toLowerCase()} details were supplied.`)
+      return { heading: tab.label, lines }
+    })
+    downloadPdf(`${equipment.id}-item-log.pdf`, `CEMS Item Log - ${equipment.name}`, [
+      { heading: 'Equipment', lines: [
+        `Asset: ${equipment.name}`,
+        `Asset code: ${equipment.id}`,
+        `Location: ${equipment.location}`,
+        `Category: ${equipment.category}`,
+        `Condition: ${equipment.condition}`,
+        `Status: ${equipment.status}`,
+      ] },
+      ...sections,
+    ])
+    if (window.__legacyItemLogExport) {
+      const printWindow = window.open('', '_blank')
+      if (!printWindow) return
 
-    const escapeHtml = (value) => String(value ?? '')
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&#39;')
+      const escapeHtml = (value) => String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;')
     const logSections = tabs.map((tab) => {
       const log = tabCopy[tab.id]
       return `<section class="log-section">
@@ -120,10 +137,11 @@ function ItemLog({ setPath, assetId }) {
       </html>`)
     printWindow.document.close()
     printWindow.document.title = `CEMS_Item_Log_${equipment.id}`
-    printWindow.setTimeout(() => {
+      printWindow.setTimeout(() => {
       printWindow.focus()
       printWindow.print()
-    }, 250)
+      }, 250)
+    }
   }
 
   return (

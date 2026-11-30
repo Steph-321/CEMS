@@ -1449,6 +1449,8 @@
   font-size: 9px;
   font-weight: 700;
   box-shadow: 0 3px 8px rgba(216, 58, 66, .06);
+  min-height: 44px;
+  touch-action: manipulation;
   transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
@@ -1551,6 +1553,7 @@
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
   padding: 18px;
+  overscroll-behavior: contain;
   animation: staff-report-scrim-in 220ms ease both;
 }
 
@@ -1587,6 +1590,8 @@
   border-radius: 16px;
   background: #fff;
   padding: 20px;
+  min-width: 0;
+  overscroll-behavior: contain;
   box-shadow: 0 18px 50px rgba(18, 30, 48, .25);
   transform-origin: center center;
   animation: staff-report-modal-in 260ms cubic-bezier(.22, 1, .36, 1) both;
@@ -1663,14 +1668,43 @@
   width: 100%;
   min-height: 44px;
   margin: 0;
+  touch-action: manipulation;
 }
 
 .staff-report-view-modal .staff-repair-modal-close {
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  line-height: 1;
+  touch-action: manipulation;
   transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
 }
 
 .staff-report-view-modal .staff-repair-modal-close:hover {
   transform: rotate(4deg) scale(1.05);
+}
+
+.staff-report-export-button {
+  grid-column: 1 / -1;
+  min-height: 40px;
+  border: 1px solid #dfe5ec;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #52647a;
+  font-size: 10px;
+  font-weight: 800;
+  touch-action: manipulation;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.staff-report-export-button:hover {
+  border-color: #bfcbd8;
+  background: #eef3f8;
+  color: #26364d;
+  transform: translateY(-1px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1692,6 +1726,23 @@
 }
 
 @media (max-width: 520px) {
+  .staff-report-view-modal-scrim {
+    align-items: start;
+    padding: 12px;
+  }
+
+  .staff-report-view-modal {
+    width: 100%;
+    max-height: calc(100vh - 24px);
+    padding: 18px 14px 14px;
+    border-radius: 14px;
+  }
+
+  .staff-report-detail-fields strong {
+    max-width: 58%;
+    overflow-wrap: anywhere;
+  }
+
   .staff-report-view-modal-actions {
     grid-template-columns: 1fr;
   }
@@ -3491,7 +3542,7 @@
   border: 1px solid #e9edf2;
   border-radius: 12px;
   background: #fbfcfd;
-  animation: staff-ui-rise-in .3s cubic-bezier(.2, .75, .25, 1) both;
+  animation: staff-scan-report-in 240ms cubic-bezier(.2, .75, .25, 1) both;
 }
 
 .staff-schedule-week-day:nth-child(2) {
@@ -4474,14 +4525,31 @@
 }
 
 .staff-scan-report.closing {
-  animation: staff-scan-report-close .22s ease-in both;
+  animation: staff-scan-report-out 240ms cubic-bezier(.2, .75, .25, 1) both;
   pointer-events: none;
 }
 
-@keyframes staff-scan-report-close {
+@keyframes staff-scan-report-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 9px, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes staff-scan-report-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+
   to {
     opacity: 0;
-    transform: translate3d(0, 9px, 0) scale(.985);
+    transform: translate3d(0, 9px, 0);
   }
 }
 
@@ -7557,6 +7625,8 @@
 }
 
 .staff-scan-fab {
+  --staff-scan-motion-duration: 240ms;
+  --staff-scan-motion-ease: cubic-bezier(.2, .75, .25, 1);
   position: fixed;
   z-index: 6;
   right: 20px;
@@ -7570,7 +7640,8 @@
   background: linear-gradient(145deg, #f64b53, #dc3039);
   color: #fff;
   box-shadow: 0 9px 22px rgba(190, 41, 49, .28), 0 2px 6px rgba(27, 43, 68, .15);
-  transition: opacity .2s ease, transform .24s cubic-bezier(.2, .75, .25, 1), background-color .18s ease, box-shadow .18s ease;
+  touch-action: manipulation;
+  transition: opacity var(--staff-scan-motion-duration) var(--staff-scan-motion-ease), transform var(--staff-scan-motion-duration) var(--staff-scan-motion-ease), background-color var(--staff-scan-motion-duration) var(--staff-scan-motion-ease), box-shadow var(--staff-scan-motion-duration) var(--staff-scan-motion-ease);
 }
 
 .staff-scan-fab:hover {
@@ -7585,7 +7656,7 @@
   font-size: 34px;
   font-weight: 400;
   line-height: 1;
-  transition: transform .24s cubic-bezier(.2, .75, .25, 1);
+  transition: transform var(--staff-scan-motion-duration) var(--staff-scan-motion-ease);
 }
 
 .staff-scan-fab.open span {
@@ -7713,7 +7784,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .staff-view-heading .staff-schedule-create-button,
-  .staff-scan-target {
+  .staff-scan-target,
+  .staff-scan-fab,
+  .staff-scan-fab span {
     transition: none;
     animation: none;
   }
