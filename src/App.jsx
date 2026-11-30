@@ -14,8 +14,25 @@ import Notifications from './pages/admin/notifications.jsx'
 import ManageUsers from './pages/admin/manageUsers.jsx'
 import AddUser from './pages/admin/addUser.jsx'
 import Settings from './pages/admin/settings.jsx'
-import StaffWelcome from './pages/staff/welcomePage.jsx'
+import StaffDashboard from './pages/staff/dashboard.jsx'
+import StaffNotifications from './pages/staff/notifications.jsx'
+import StaffInventory from './pages/staff/inventory.jsx'
+import StaffCalendar from './pages/staff/calendar.jsx'
+import StaffScan from './pages/staff/scan.jsx'
+import StaffProfile from './pages/staff/profile.jsx'
+import StaffItemLog from './pages/staff/itemLog.jsx'
+import StaffRepair from './pages/staff/staffRepair.jsx'
+import { getCurrentUser } from './pages/auth/localAuth.js'
 import './App.css'
+
+function isAdminLoggedIn() {
+  try {
+    const user = getCurrentUser()
+    return user !== null && user.role === 'Administrator'
+  } catch {
+    return false
+  }
+}
 
 function App() {
   const [path, setPath] = useState(window.location.pathname)
@@ -26,7 +43,23 @@ function App() {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  if (path === '/admin' || path === '/admin/dashboard') return <AdminDashboard setPath={setPath} />
+  const navigate = (to) => {
+    window.history.pushState({}, '', to)
+    setPath(to)
+  }
+
+  // Admin welcome landing page — same as login
+  if (path === '/admin' || path === '/login') return <Login setPath={setPath} />
+
+  // Admin route guard — any /admin/* requires an active admin session
+  if (path.startsWith('/admin/')) {
+    if (!isAdminLoggedIn()) {
+      navigate('/login')
+      return null
+    }
+  }
+
+  if (path === '/admin/dashboard') return <AdminDashboard setPath={setPath} />
   if (path === '/admin/equipment') return <ManageEquipment setPath={setPath} />
   if (path === '/admin/categories') return <EquipmentCategories setPath={setPath} />
   if (path === '/admin/status') return <EquipmentStatus setPath={setPath} />
@@ -40,7 +73,22 @@ function App() {
   if (path === '/admin/users/add') return <AddUser setPath={setPath} />
   if (path === '/admin/users') return <ManageUsers setPath={setPath} />
   if (path === '/admin/settings') return <Settings setPath={setPath} />
-  if (path.startsWith('/staff')) return <StaffWelcome setPath={setPath} />
+  if (path === '/staff' || path === '/staff/dashboard') return <StaffDashboard setPath={setPath} />
+  if (path.startsWith('/staff/notifications/')) {
+    return <StaffNotifications setPath={setPath} reportId={path.slice('/staff/notifications/'.length)} />
+  }
+  if (path === '/staff/notifications') return <StaffNotifications setPath={setPath} />
+  if (path.startsWith('/staff/repair/')) {
+    const [ticketId, view] = path.slice('/staff/repair/'.length).split('/')
+    return <StaffRepair setPath={setPath} ticketId={ticketId} showResult={view === 'result'} />
+  }
+  if (path === '/staff/inventory') return <StaffInventory setPath={setPath} />
+  if (path.startsWith('/staff/inventory/')) {
+    return <StaffItemLog setPath={setPath} assetId={path.slice('/staff/inventory/'.length)} />
+  }
+  if (path === '/staff/calendar') return <StaffCalendar setPath={setPath} />
+  if (path === '/staff/scan') return <StaffScan setPath={setPath} />
+  if (path === '/staff/profile') return <StaffProfile setPath={setPath} />
   return <Login setPath={setPath} />
 }
 
