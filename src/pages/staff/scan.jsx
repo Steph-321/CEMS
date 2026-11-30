@@ -21,6 +21,7 @@ function equipmentTypeLabel(asset) {
 
 function Scan({ setPath }) {
   const { assets: equipmentList } = useStaffData()
+  const [manualReportOnMount] = useState(() => sessionStorage.getItem('cems-scan-open-report') === 'true')
   const videoRef = useRef(null)
   const reportPanelRef = useRef(null)
   const reportCloseTimeoutRef = useRef(null)
@@ -31,8 +32,8 @@ function Scan({ setPath }) {
   const [assetTag, setAssetTag] = useState('')
   const [asset, setAsset] = useState(null)
   const [lookupMessage, setLookupMessage] = useState('')
-  const [reportOpen, setReportOpen] = useState(false)
-  const [reportMounted, setReportMounted] = useState(false)
+  const [reportOpen, setReportOpen] = useState(manualReportOnMount)
+  const [reportMounted, setReportMounted] = useState(manualReportOnMount)
   const [reportClosing, setReportClosing] = useState(false)
   const [cameraState, setCameraState] = useState('idle')
   const [cameraMessage, setCameraMessage] = useState('')
@@ -67,6 +68,10 @@ function Scan({ setPath }) {
     window.addEventListener('scroll', handleWindowScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleWindowScroll)
   }, [updateFloatingButtonVisibility])
+
+  useEffect(() => {
+    if (manualReportOnMount) sessionStorage.removeItem('cems-scan-open-report')
+  }, [manualReportOnMount])
 
   useEffect(() => () => {
     scannerControlsRef.current?.stop()

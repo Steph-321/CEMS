@@ -1,14 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import EquipmentUpdateButton from './EquipmentUpdateButton.jsx'
 import { getStaffEquipment } from './staffMaintenance.js'
 import { useStaffData } from './useStaffData.js'
 import { getStatusStyle, STATUS_CONFIG } from './staffStatusConfig.js'
+import { getAssetsNeedingInspection, inventoryHealthFilterStorageKey } from './equipmentHealth.js'
+import { readScheduleList, scheduleListEvent, scheduleStorageKey } from './scheduler/scheduleNotifications.js'
 
 const statusFilters = [
   { value: 'All', label: 'All equipment' },
   { value: 'Available', label: 'Usable' },
   { value: 'Under Maintenance', label: 'Under maintenance' },
+  { value: 'Needs Inspection', label: 'Needs inspection', color: '#e11d48' },
   { value: 'Out of Service', label: 'Out of service' },
 ]
 
@@ -141,8 +144,10 @@ function printEquipmentLogs() {
 
 function Inventory({ setPath }) {
   const { assets: equipmentList, tasks: staffTickets } = useStaffData()
+  const [schedules, setSchedules] = useState(readScheduleList)
+  const [initialHealthFilter] = useState(() => sessionStorage.getItem(inventoryHealthFilterStorageKey))
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('All')
+  const [statusFilter, setStatusFilter] = useState(initialHealthFilter || 'All')
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [selectedLocation, setSelectedLocation] = useState('All')
   const [sortMode, setSortMode] = useState('recent')
@@ -153,8 +158,28 @@ function Inventory({ setPath }) {
   const availableCount = equipmentList.filter((asset) => asset.status === 'Available').length
   const maintenanceCount = equipmentList.filter((asset) => asset.status === 'Under Maintenance').length
   const outOfServiceCount = equipmentList.filter((asset) => asset.status === 'Out of Service').length
+  const needsInspectionIds = useMemo(
+    () => getAssetsNeedingInspection(equipmentList, schedules),
+    [equipmentList, schedules],
+  )
   const categories = [...new Set(equipmentList.map((asset) => asset.category))]
   const locations = [...new Set(equipmentList.map((asset) => asset.location))]
+
+  useEffect(() => {
+    if (initialHealthFilter) sessionStorage.removeItem(inventoryHealthFilterStorageKey)
+    const syncSchedules = (event) => {
+      setSchedules(Array.isArray(event.detail?.schedules) ? event.detail.schedules : readScheduleList())
+    }
+    const onStorage = (event) => {
+      if (event.key === scheduleStorageKey) setSchedules(readScheduleList())
+    }
+    window.addEventListener(scheduleListEvent, syncSchedules)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener(scheduleListEvent, syncSchedules)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [initialHealthFilter])
 
   const filteredEquipment = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -167,14 +192,17 @@ function Inventory({ setPath }) {
         asset.category,
         asset.location,
       ].some((value) => value?.toLowerCase().includes(query))
-      const matchesStatus = statusFilter === 'All' || asset.status === statusFilter
+      const matchesStatus = statusFilter === 'All'
+        || (statusFilter === 'Needs Inspection'
+          ? needsInspectionIds.has(asset.id)
+          : asset.status === statusFilter)
       const matchesCategory = selectedCategory === 'All' || asset.category === selectedCategory
       const matchesLocation = selectedLocation === 'All' || asset.location === selectedLocation
       return matchesSearch && matchesStatus && matchesCategory && matchesLocation
     })
 
     return matching.sort((first, second) => compareEquipment(first, second, sortMode))
-  }, [equipmentList, search, statusFilter, selectedCategory, selectedLocation, sortMode])
+  }, [equipmentList, needsInspectionIds, search, statusFilter, selectedCategory, selectedLocation, sortMode])
 
   const equipmentGroups = useMemo(() => {
     const groups = filteredEquipment.reduce((result, asset) => {
@@ -286,6 +314,8 @@ function Inventory({ setPath }) {
                 ? availableCount
                 : filter.value === 'Under Maintenance'
                   ? maintenanceCount
+                  : filter.value === 'Needs Inspection'
+                    ? needsInspectionIds.size
                   : outOfServiceCount
 
             return (
@@ -298,7 +328,9 @@ function Inventory({ setPath }) {
               >
                 <span
                   className={`staff-inventory-stat-mark status-${filter.value.toLowerCase().replaceAll(' ', '-')}`}
-                  style={STATUS_CONFIG[filter.value]?.dot ? { backgroundColor: STATUS_CONFIG[filter.value].dot } : undefined}
+                  style={STATUS_CONFIG[filter.value]?.dot
+                    ? { backgroundColor: STATUS_CONFIG[filter.value].dot }
+                    : filter.color ? { backgroundColor: filter.color } : undefined}
                   aria-hidden="true"
                 />
                 <strong>{count}</strong>
