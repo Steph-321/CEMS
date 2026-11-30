@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
-import { createStaffTicket, getStaffEquipment } from './staffMaintenance.js'
+import { createStaffTicket } from './staffMaintenance.js'
+import { useStaffData } from './useStaffData.js'
 
 const severityOptions = ['Low', 'Medium', 'High', 'Critical']
 const reportTransitionDuration = 300
@@ -19,6 +20,7 @@ function equipmentTypeLabel(asset) {
 }
 
 function Scan({ setPath }) {
+  const { assets: equipmentList } = useStaffData()
   const videoRef = useRef(null)
   const reportPanelRef = useRef(null)
   const reportCloseTimeoutRef = useRef(null)
@@ -43,7 +45,6 @@ function Scan({ setPath }) {
   const [additionalOpen, setAdditionalOpen] = useState(false)
   const [attachmentName, setAttachmentName] = useState('')
   const [reportError, setReportError] = useState('')
-  const [equipmentList] = useState(getStaffEquipment)
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [activeSuggestion, setActiveSuggestion] = useState(-1)
 

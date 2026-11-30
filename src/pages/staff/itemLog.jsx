@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
-import { getStaffEquipment } from './staffMaintenance.js'
+import { useStaffData } from './useStaffData.js'
 import { downloadPdf } from '../../utils/pdfExport.js'
 
 const tabs = [
@@ -12,7 +12,7 @@ const tabs = [
 
 function ItemLog({ setPath, assetId }) {
   const [activeTab, setActiveTab] = useState('maintenance')
-  const equipmentList = getStaffEquipment()
+  const { assets: equipmentList } = useStaffData()
 
   const equipment = equipmentList.find((asset) => asset.id === assetId) || {
     id: 'AC-301',

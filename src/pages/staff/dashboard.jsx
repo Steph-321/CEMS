@@ -1,17 +1,18 @@
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import StaffReportCard from './StaffReportCard.jsx'
-import { getStaffTickets } from './staffMaintenance.js'
+import { useStaffData } from './useStaffData.js'
 import { getCurrentUser } from '../auth/localAuth.js'
+import { normalizeStatus, STATUS_CONFIG } from './staffStatusConfig.js'
 
 function Dashboard({ setPath }) {
-  const tickets = getStaffTickets()
+  const { tasks: tickets } = useStaffData()
   const firstName = getCurrentUser()?.name?.trim().split(/\s+/)[0]
   const today = new Date()
   const todayLabel = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(today)
   const todayDateTime = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  const needsAction = tickets.filter((ticket) => ticket.status === 'Unassigned')
+  const needsAction = tickets.filter((ticket) => STATUS_CONFIG[normalizeStatus(ticket.status)]?.needsAction)
   const recentReports = [...tickets]
-    .filter((ticket) => ticket.status !== 'Unassigned')
+    .filter((ticket) => !STATUS_CONFIG[normalizeStatus(ticket.status)]?.needsAction)
     .sort((first, second) => new Date(second.date) - new Date(first.date))
 
   const navigate = (path) => {

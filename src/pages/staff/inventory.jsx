@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import EquipmentUpdateButton from './EquipmentUpdateButton.jsx'
-import { getStaffEquipment, getStaffTickets } from './staffMaintenance.js'
+import { getStaffEquipment } from './staffMaintenance.js'
+import { useStaffData } from './useStaffData.js'
+import { getStatusStyle, STATUS_CONFIG } from './staffStatusConfig.js'
 
 const statusFilters = [
   { value: 'All', label: 'All equipment' },
@@ -138,7 +140,7 @@ function printEquipmentLogs() {
 }
 
 function Inventory({ setPath }) {
-  const staffTickets = getStaffTickets()
+  const { assets: equipmentList, tasks: staffTickets } = useStaffData()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [selectedCategory, setSelectedCategory] = useState('All')
@@ -147,7 +149,6 @@ function Inventory({ setPath }) {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [expandedLocations, setExpandedLocations] = useState({ 'Computer Laboratory 1': true })
   const [expandedAsset, setExpandedAsset] = useState(null)
-  const [equipmentList, setEquipmentList] = useState(getStaffEquipment)
 
   const availableCount = equipmentList.filter((asset) => asset.status === 'Available').length
   const maintenanceCount = equipmentList.filter((asset) => asset.status === 'Under Maintenance').length
@@ -295,7 +296,11 @@ function Inventory({ setPath }) {
                 aria-pressed={statusFilter === filter.value}
                 onClick={() => setStatusFilter(filter.value)}
               >
-                <span className={`staff-inventory-stat-mark status-${filter.value.toLowerCase().replaceAll(' ', '-')}`} aria-hidden="true" />
+                <span
+                  className={`staff-inventory-stat-mark status-${filter.value.toLowerCase().replaceAll(' ', '-')}`}
+                  style={STATUS_CONFIG[filter.value]?.dot ? { backgroundColor: STATUS_CONFIG[filter.value].dot } : undefined}
+                  aria-hidden="true"
+                />
                 <strong>{count}</strong>
                 <span>{filter.label}</span>
               </button>
@@ -399,9 +404,12 @@ function Inventory({ setPath }) {
                         {items.map((asset) => {
                           const assetExpanded = expandedAsset === asset.id
                           const statusClass = asset.status.toLowerCase().replaceAll(' ', '-')
+                          const statusConfig = STATUS_CONFIG[asset.status]
+                          const reportStatusConfig = STATUS_CONFIG[asset.reportStatus]
+                          const cardStatus = asset.reportStatus || asset.status
 
                           return (
-                            <article className="staff-inventory-equipment" key={asset.id}>
+                            <article className="staff-inventory-equipment" key={asset.id} style={getStatusStyle(cardStatus)}>
                               <div className="staff-inventory-equipment-row">
                                 <button
                                   type="button"
@@ -416,10 +424,16 @@ function Inventory({ setPath }) {
                                     <strong>{asset.name}</strong>
                                     <small>{asset.id}</small>
                                     <span className="staff-inventory-equipment-meta">
-                                      <span className={`staff-inventory-status status-${statusClass}`}>
+                                      <span className={`staff-inventory-status status-${statusClass}`} style={getStatusStyle(asset.status)}>
                                         <i aria-hidden="true" />
-                                        {statusLabel(asset.status)}
+                                        {statusConfig?.label || statusLabel(asset.status)}
                                       </span>
+                                      {reportStatusConfig && (
+                                        <span className={`staff-inventory-status linked-report-status status-${asset.reportStatus.toLowerCase()}`} style={getStatusStyle(asset.reportStatus)}>
+                                          <i aria-hidden="true" />
+                                          {reportStatusConfig.label}
+                                        </span>
+                                      )}
                                       <span className="staff-inventory-added">
                                         <StaffIcon name="calendar" />
                                         Added {asset.date.split(' ').slice(0, 3).join(' ')}
@@ -431,7 +445,6 @@ function Inventory({ setPath }) {
                                 <EquipmentUpdateButton
                                   asset={asset}
                                   className="staff-inventory-update-button"
-                                  onUpdated={() => setEquipmentList(getStaffEquipment())}
                                   relatedTasks={staffTickets.filter((ticket) => ticket.assetId === asset.id)}
                                   onOpenRepair={openRepairDetails}
                                 />

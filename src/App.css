@@ -1351,9 +1351,9 @@
 .staff-report-card {
   position: relative;
   overflow: hidden;
-  border: 1px solid #edf0f3;
+  border: 1px solid var(--status-border, #edf0f3);
   border-radius: 14px;
-  background: linear-gradient(145deg, #fff, #fcfdff);
+  background: linear-gradient(120deg, #fff 0%, #fff 62%, var(--status-tint, #fcfdff) 100%);
   padding: 15px;
   box-shadow: 0 5px 15px rgba(38, 54, 77, .035);
   transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
@@ -1374,7 +1374,7 @@
   right: 0;
   left: 0;
   height: 3px;
-  background: linear-gradient(90deg, #6c94c4, #c8d8eb 65%, transparent);
+  background: linear-gradient(90deg, var(--status-accent, #6c94c4), var(--status-border, #c8d8eb) 70%, transparent);
   content: '';
   opacity: .7;
 }
@@ -1396,22 +1396,33 @@
 }
 
 .staff-report-card-status-unassigned {
-  border-color: #f1d8d9;
-  background: linear-gradient(120deg, #fff 0%, #fffafa 62%, #fff6f6 100%);
+  border-color: var(--status-border);
+  background: linear-gradient(120deg, #fff 0%, #fffafa 62%, var(--status-tint) 100%);
 }
 
 .staff-report-card-status-unassigned::before {
-  background: linear-gradient(90deg, #ef3b43, #f5b5b8 70%, transparent);
+  background: linear-gradient(90deg, var(--status-accent), var(--status-border) 70%, transparent);
   opacity: 1;
 }
 
 .staff-report-card-status-completed {
-  border-color: #d7eadc;
-  background: linear-gradient(120deg, #fff 0%, #fbfffc 68%, #f5fbf6 100%);
+  border-color: var(--status-border);
+  background: linear-gradient(120deg, #fff 0%, #fbfffc 68%, var(--status-tint) 100%);
 }
 
 .staff-report-card-status-completed::before {
-  background: linear-gradient(90deg, #398452, #a9d8b5 70%, transparent);
+  background: linear-gradient(90deg, var(--status-accent), var(--status-border) 70%, transparent);
+  opacity: 1;
+}
+
+.staff-report-card-status-assigned,
+.staff-report-card-status-unserviceable {
+  border-color: var(--status-border);
+}
+
+.staff-report-card-status-assigned::before,
+.staff-report-card-status-unserviceable::before {
+  background: linear-gradient(90deg, var(--status-accent), var(--status-border) 70%, transparent);
   opacity: 1;
 }
 
@@ -1437,8 +1448,8 @@
   flex: 0 0 31px;
   place-items: center;
   border-radius: 10px;
-  background: #edf4ff;
-  color: #5276a5;
+  background: var(--status-background, #edf4ff);
+  color: var(--status-text, #5276a5);
 }
 
 .staff-report-type-icon svg {
@@ -1448,18 +1459,18 @@
 
 .staff-report-type-icon.attention,
 .staff-report-type-icon.unassigned {
-  background: #fff0f1;
-  color: #df3b43;
+  background: var(--status-background, #fff0f1);
+  color: var(--status-text, #df3b43);
 }
 
 .staff-report-type-icon.completed {
-  background: #eaf6ed;
-  color: #398452;
+  background: var(--status-background, #eaf6ed);
+  color: var(--status-text, #398452);
 }
 
 .staff-report-type-icon.unserviceable {
-  background: #f1f3f6;
-  color: #69778a;
+  background: var(--status-background, #f1f3f6);
+  color: var(--status-text, #69778a);
 }
 
 .staff-report-id {
@@ -1472,8 +1483,9 @@
 .staff-report-severity,
 .staff-report-status-badge {
   border-radius: 999px;
-  background: #fff0f1;
-  color: #c83d44;
+  border: 1px solid var(--status-border, transparent);
+  background: var(--status-background, #fff0f1);
+  color: var(--status-text, #c83d44);
   padding: 5px 8px;
   font-size: 8px;
   font-weight: 700;
@@ -1481,18 +1493,18 @@
 }
 
 .staff-report-status-badge.assigned {
-  background: #edf4ff;
-  color: #5276a5;
+  background: var(--status-background, #edf4ff);
+  color: var(--status-text, #5276a5);
 }
 
 .staff-report-status-badge.completed {
-  background: #eaf6ed;
-  color: #398452;
+  background: var(--status-background, #eaf6ed);
+  color: var(--status-text, #398452);
 }
 
 .staff-report-status-badge.unserviceable {
-  background: #f1f3f6;
-  color: #69778a;
+  background: var(--status-background, #f1f3f6);
+  color: var(--status-text, #69778a);
 }
 
 .staff-report-card h3 {
@@ -1918,6 +1930,15 @@
   background: linear-gradient(135deg, #253b5a, #172841);
 }
 
+.staff-report-view-modal .staff-report-detail-card:not(.staff-report-status-card) {
+  border-color: var(--status-border);
+  background: linear-gradient(120deg, #fff 0%, #fff 62%, var(--status-tint) 100%);
+}
+
+.staff-report-view-modal .staff-report-detail-card:not(.staff-report-status-card)::before {
+  background: linear-gradient(90deg, var(--status-accent), var(--status-border) 70%, transparent);
+}
+
 .staff-report-status-card > h2 {
   margin-top: 7px;
   color: #fff;
@@ -1993,7 +2014,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #c83d44;
+  color: var(--status-text, #c83d44);
   font-size: 9px;
   font-weight: 700;
 }
@@ -2002,7 +2023,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #ef3b43;
+  background: var(--status-dot, #ef3b43);
 }
 
 .staff-notice-empty {
@@ -2725,11 +2746,23 @@
 }
 
 .staff-inventory-equipment {
+  position: relative;
   overflow: hidden;
-  border: 1px solid #ece8e2;
+  border: 1px solid var(--status-border, #ece8e2);
   border-radius: 13px;
-  background: #fcfaf7;
+  background: linear-gradient(120deg, #fff 0%, #fff 65%, var(--status-tint, #fcfaf7) 100%);
   animation: staff-ui-rise-in .28s cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.staff-inventory-equipment::before {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--status-accent), var(--status-border) 70%, transparent);
+  content: '';
 }
 
 .staff-inventory-equipment:nth-child(2) {
@@ -2999,11 +3032,11 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border: 1px solid #9de1cb;
+  border: 1px solid var(--status-border, #9de1cb);
   border-radius: 999px;
-  background: #e9fbf4;
+  background: var(--status-background, #e9fbf4);
   padding: 0 7px;
-  color: #108261;
+  color: var(--status-text, #108261);
   font-size: 8px;
   font-weight: 700;
   white-space: nowrap;
@@ -3013,19 +3046,77 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--status-dot, currentColor);
 }
 
 .staff-inventory-status.status-under-maintenance {
-  border-color: #f0c564;
-  background: #fff8e6;
-  color: #bd6b0d;
+  border-color: var(--status-border);
+  background: var(--status-background);
+  color: var(--status-text);
 }
 
 .staff-inventory-status.status-out-of-service {
-  border-color: #f1b3b6;
-  background: #fff0f1;
-  color: #d9363e;
+  border-color: var(--status-border);
+  background: var(--status-background);
+  color: var(--status-text);
+}
+
+.staff-status-toast {
+  position: fixed;
+  z-index: 1200;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(440px, calc(100vw - 32px));
+  border: 1px solid #dfe5ec;
+  border-radius: 14px;
+  background: #fff;
+  padding: 14px 16px;
+  box-shadow: 0 12px 36px rgba(38, 54, 77, .18);
+  animation: staff-tile-enter 220ms ease both;
+}
+
+.staff-status-toast > span:first-child {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.staff-status-toast strong {
+  overflow: hidden;
+  color: #26364d;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staff-status-toast small {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.staff-status-toast-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--status-border);
+  border-radius: 999px;
+  background: var(--status-background);
+  padding: 5px 9px;
+  color: var(--status-text);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.staff-status-toast-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-dot);
 }
 
 .staff-inventory-added {
@@ -8053,8 +8144,8 @@
 }
 
 .staff-dashboard .staff-inventory-equipment {
-  border-color: #e3e8ee;
-  background: #fff;
+  border-color: var(--status-border);
+  background: linear-gradient(120deg, #fff 0%, #fff 65%, var(--status-tint) 100%);
   box-shadow: 0 4px 12px rgba(38, 54, 77, .025);
   transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
 }
