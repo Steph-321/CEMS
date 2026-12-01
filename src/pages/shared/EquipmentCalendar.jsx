@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { initialEquipment, initialSchedules, labs } from '../admin/adminData.jsx'
 import AdminLayout from '../admin/adminLayout.jsx'
+import { readDepartments } from '../SuperAdmin/departmentData.js'
 import SuperAdminLayout from '../SuperAdmin/superAdminLayout.jsx'
 import StaffLayout, { StaffIcon } from '../staff/StaffLayout.jsx'
 import {
@@ -70,6 +72,15 @@ function getAssetCode(schedule) {
   return /\b[A-Z]{2,5}-\d{3}\b/.exec(schedule.equipment)?.[0] || ''
 }
 
+function getDepartmentLabel(departmentCode, departments) {
+  const value = String(departmentCode || '').trim()
+  if (!value) return 'Not assigned'
+  const department = departments.find(({ code, name }) => (
+    code.toLowerCase() === value.toLowerCase() || name.toLowerCase() === value.toLowerCase()
+  ))
+  return department ? `${department.code} — ${department.name}` : value
+}
+
 function getScheduleTooltip(schedule) {
   return `${schedule.title}\n${formatTime(schedule.start)}–${formatTime(schedule.end)}\n${getAssetCode(schedule) || schedule.equipment}\n${schedule.location}`
 }
@@ -78,6 +89,7 @@ function scheduleToDraft(schedule) {
   return {
     title: schedule.title,
     equipment: schedule.equipment,
+    department: schedule.department || '',
     type: schedule.type,
     status: schedule.status,
     date: schedule.date,
@@ -94,6 +106,7 @@ function newScheduleDraft(date) {
   return {
     title: '',
     equipment: '',
+    department: '',
     type: 'Inspection appointment',
     date,
     start: '09:00',
@@ -108,6 +121,11 @@ function newScheduleDraft(date) {
 
 function Calendar({ setPath }) {
   const assets = initialEquipment
+  const [departments] = useState(readDepartments)
+  const activeDepartments = useMemo(
+    () => departments.filter((department) => department.status === 'Active'),
+    [departments],
+  )
   const { role } = useSchedulerRole()
   const actor = useMemo(() => getScheduleActor(role), [role])
   const [schedules, setSchedules] = useState(readScheduleList)
@@ -149,6 +167,17 @@ function Calendar({ setPath }) {
   const [quarterlyRuleError, setQuarterlyRuleError] = useState('')
 
   const selectedSchedule = schedules.find((schedule) => schedule.id === selectedScheduleId)
+  useEffect(() => {
+    if (!selectedScheduleId) return undefined
+    const previousBodyOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousBodyOverflow
+    }
+  }, [selectedScheduleId])
+  const selectedDepartment = selectedSchedule
+    ? getDepartmentLabel(selectedSchedule.department, departments)
+    : ''
   const canCreate = canCreateSchedule(role, 'Inspection appointment')
   const canManageQuarterlyRules = getSchedulePermissions(role).canManageQuarterlyRules
   const canEditSelected = selectedSchedule && canEditSchedule(role, selectedSchedule, actor)
@@ -807,7 +836,12 @@ function Calendar({ setPath }) {
                         <strong>{formatDate(date, { month: 'long', day: 'numeric', year: 'numeric' })}</strong>
                       </button>
                       {daySchedules.map((schedule) => (
-                        <ScheduleCard key={schedule.id} schedule={schedule} onClick={() => openSchedule(schedule)} />
+                        <ScheduleCard
+                          key={schedule.id}
+                          schedule={schedule}
+                          departmentLabel={getDepartmentLabel(schedule.department, departments)}
+                          onClick={() => openSchedule(schedule)}
+                        />
                       ))}
                     </section>
                   )) : <EmptyScheduleMessage message="No schedules match these filters." />}
@@ -821,7 +855,12 @@ function Calendar({ setPath }) {
                 <span className="staff-schedule-event-count">{selectedEvents.length} {selectedEvents.length === 1 ? 'event' : 'events'}</span>
               </div>
               {selectedEvents.length ? selectedEvents.map((schedule) => (
-                <ScheduleCard key={schedule.id} schedule={schedule} onClick={() => openSchedule(schedule)} />
+                <ScheduleCard
+                  key={schedule.id}
+                  schedule={schedule}
+                  departmentLabel={getDepartmentLabel(schedule.department, departments)}
+                  onClick={() => openSchedule(schedule)}
+                />
               )) : (
                 <div className="staff-schedule-empty">
                   <span className="staff-schedule-empty-icon"><StaffIcon name="calendar" /></span>
@@ -836,7 +875,7 @@ function Calendar({ setPath }) {
             </aside>
           </div>
 
-          {selectedSchedule && scheduleDraft && (
+          {selectedSchedule && scheduleDraft && createPortal(
             <div className="staff-schedule-drawer-scrim" role="presentation" onMouseDown={(event) => {
               if (event.target === event.currentTarget) {
                 setSelectedScheduleId(null)
@@ -861,7 +900,8 @@ function Calendar({ setPath }) {
                 <dl className="staff-schedule-drawer-details">
                   <div><dt>Time</dt><dd>{formatTime(selectedSchedule.start)}–{formatTime(selectedSchedule.end)}</dd></div>
                   <div><dt>Room</dt><dd>{selectedSchedule.location}</dd></div>
-                  <div><dt>Coordinator</dt><dd>{selectedSchedule.coordinator || 'Not specified'}</dd></div>
+                  <div className="staff-schedule-drawer-detail-wide"><dt>Department</dt><dd>{selectedDepartment}</dd></div>
+                  <div className="staff-schedule-drawer-detail-wide"><dt>Coordinator</dt><dd>{selectedSchedule.coordinator || 'Not specified'}</dd></div>
                 </dl>
                 {selectedSchedule.description && <p className="staff-schedule-drawer-description">{selectedSchedule.description}</p>}
                 <form className="staff-schedule-drawer-form" onSubmit={saveScheduleDetails}>
@@ -924,7 +964,7 @@ function Calendar({ setPath }) {
                   {canCancelSelected && (
                     <button type="button" className="staff-schedule-cancel-button" onClick={() => requestCancelSchedule(selectedSchedule)}>Cancel schedule</button>
                   )}
-                  {canCancelSelected && (
+                  {role !== 'superadmin' && canCancelSelected && (
                     <button type="button" className="staff-schedule-cancel-button" onClick={() => requestDeleteSchedule(selectedSchedule)}>Delete schedule</button>
                   )}
                   {role === 'staff' && !canCancelSelected && (
@@ -932,17 +972,19 @@ function Calendar({ setPath }) {
                       Only the schedule creator may delete this event.
                     </p>
                   )}
+
                   <button type="button" className="staff-schedule-view-asset" onClick={() => viewScheduleAsset(selectedSchedule)}>
                     View Asset <span aria-hidden="true">→</span>
                   </button>
                 </form>
               </aside>
-            </div>
+            </div>,
+            document.body,
           )}
         </div>
       )}
 
-      {mode === 'form' && draft && (
+      {mode === 'form' && draft && createPortal(
         <div className="staff-schedule-form-scrim" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setConfirmDiscard(true)
         }}>
@@ -982,6 +1024,12 @@ function Calendar({ setPath }) {
                 {equipmentOptions.map((equipment) => <option key={equipment} value={equipment}>{equipment}</option>)}
               </select>
             </label>
+            <label>Department *
+              <select value={draft.department} onChange={(event) => updateDraft('department', event.target.value)} required>
+                <option value="">Select department</option>
+                {activeDepartments.map(({ code, name }) => <option key={code} value={code}>{code} — {name}</option>)}
+              </select>
+            </label>
             <label>Date *<input
               type="date"
               min={todayIsoString}
@@ -1017,10 +1065,11 @@ function Calendar({ setPath }) {
             </div>
           </form>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {confirmDiscard && (
+      {confirmDiscard && createPortal(
         <div className="staff-schedule-modal-scrim" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setConfirmDiscard(false)}>
           <section className="staff-schedule-modal" role="dialog" aria-modal="true" aria-labelledby="discard-title">
             <span className="staff-schedule-modal-icon">!</span>
@@ -1029,10 +1078,11 @@ function Calendar({ setPath }) {
             <button type="button" className="staff-schedule-modal-primary" onClick={discardDraft}>Discard</button>
             <button type="button" className="staff-schedule-modal-secondary" onClick={() => setConfirmDiscard(false)}>Keep editing</button>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {pastDateWarning && (
+      {pastDateWarning && createPortal(
         <div className="staff-schedule-modal-scrim staff-schedule-past-date-scrim" role="presentation">
           <section className="staff-schedule-modal staff-schedule-past-date-warning" role="alertdialog" aria-modal="true" aria-labelledby="past-date-title">
             <span className="staff-schedule-modal-icon">!</span>
@@ -1048,7 +1098,8 @@ function Calendar({ setPath }) {
               Close
             </button>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {cancelTarget && (
@@ -1130,13 +1181,14 @@ function Calendar({ setPath }) {
   )
 }
 
-function ScheduleCard({ schedule, onClick }) {
+function ScheduleCard({ schedule, departmentLabel, onClick }) {
   return (
     <button type="button" className={`staff-schedule-event-card ${eventClass(schedule)}`} onClick={onClick}>
       <span className="staff-schedule-event-time">{formatTime(schedule.start)}–{formatTime(schedule.end)}</span>
       <span className="staff-schedule-event-content">
         <strong>{schedule.title}</strong>
         <small>{schedule.equipment} · {schedule.location}</small>
+        <small>Department: {departmentLabel}</small>
         <span className="staff-schedule-event-tags"><span>{schedule.type}</span><span>{schedule.status}</span></span>
       </span>
       <span className="staff-schedule-event-arrow" aria-hidden="true">›</span>

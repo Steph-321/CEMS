@@ -31,6 +31,18 @@ function formatPeso(value) {
   return `₱${Number(value).toLocaleString()}`
 }
 
+function getTicketDepartmentCode(ticket, assets, departments) {
+  const departmentValue = String(ticket.departmentCode || ticket.department || '').trim()
+  if (departmentValue) {
+    const department = departments.find(({ code, name }) => (
+      code.toLowerCase() === departmentValue.toLowerCase() || name.toLowerCase() === departmentValue.toLowerCase()
+    ))
+    return department?.code || departmentValue
+  }
+  const asset = assets.find((item) => item.id === ticket.assetId)
+  return asset ? getAssetDepartment(asset, departments) || 'COTE' : 'COTE'
+}
+
 function DepreciationAssetTable({ assets, departments }) {
   return (
     <div className="data-table depreciation-data-table">
@@ -98,6 +110,10 @@ function Reports({ setPath }) {
     const acquisitionYear = Number(acquisitionDate.slice(0, 4))
     return Number.isInteger(acquisitionYear) && acquisitionYear <= Number(scheduleYear)
   }), [scheduleAssets, scheduleDepartments, scheduleDepartment, scheduleCategory, scheduleYear])
+  const exportDepartment = report === 'depreciation' ? scheduleDepartment : department
+  const exportAssets = useMemo(() => initialEquipment.filter((asset) => (
+    exportDepartment === 'All Departments' || getAssetDepartment(asset, scheduleDepartments) === exportDepartment
+  )).slice(0, 5), [exportDepartment, scheduleDepartments])
   const recordedOriginalCost = scheduledAssets.reduce((total, asset) => {
     if (asset.cost === '' || asset.cost == null) return total
     const cost = Number(asset.cost)
@@ -116,10 +132,10 @@ function Reports({ setPath }) {
       {mode === 'home' && (
         <>
           <div className="page-toolbar"><div><h2>Financial &amp; Retirement Analysis</h2><p>Reports &amp; Analytics / Financial &amp; Retirement</p></div><button className="primary-action" onClick={() => setMode('export')}>Export PDF</button></div>
+          <div className="report-summary"><article><span>Total Purchase Cost</span><strong>₱{totalCost.toLocaleString()}</strong><small>Recorded asset purchase amounts</small></article><article><span>Cumulative Repair Cost</span><strong>₱52,500</strong><small>Repair amount; source incomplete</small></article><article><span>Weighted Repair Ratio</span><strong>54.12%</strong><small>Subject to review</small></article><article><span>Recommended for Retirement</span><strong>2 assets</strong><small>Assessment recommended</small></article></div>
           <section className="admin-panel">
             <div className="report-filter"><label>REPORTING PERIOD<select value={period} onChange={(event) => setPeriod(event.target.value)}><option>FY 2026</option><option>FY 2025</option><option>Academic Year 2026</option></select></label><label>DEPARTMENT<select value={department} onChange={(event) => setDepartment(event.target.value)}><option>All Departments</option>{initialDepartments.map(({ code, name }) => <option key={code} value={code}>{code} — {name}</option>)}</select></label><label>DECISION FILTER<select><option>All assets</option><option>Above 50% repair threshold</option></select></label><span className="form-note">Reporting period: {period} · Department: {department} · Repair and retirement figures are not department-linked in the source data.</span></div>
-            <div className="report-summary"><article><span>Total Purchase Cost</span><strong>₱{totalCost.toLocaleString()}</strong><small>Recorded asset purchase amounts</small></article><article><span>Cumulative Repair Cost</span><strong>₱52,500</strong><small>Repair amount; source incomplete</small></article><article><span>Weighted Repair Ratio</span><strong>54.12%</strong><small>Subject to review</small></article><article><span>Recommended for Retirement</span><strong>2 assets</strong><small>Assessment recommended</small></article></div>
-            <section className="admin-panel nested-panel"><div className="panel-heading"><div><h2>Asset-level financial decisions</h2><p>Repair ratio and recommendation are not a completed disposal or replacement approval.</p></div></div><div className="data-table"><table><thead><tr><th>ASSET / ASSET ID</th><th>PURCHASE</th><th>CUM. REPAIRS</th><th>RATIO</th><th>RECOMMENDATION</th></tr></thead><tbody><tr><td>CTU-001-014 · Dell OptiPlex PC #14</td><td>₱45,000</td><td>₱24,500</td><td>54.44%</td><td><span className="status-badge inspection">Flag for Review</span></td></tr><tr><td>CTU-001-008 · Carrier AC Unit 301</td><td>₱52,000</td><td>₱28,000</td><td>53.85%</td><td><span className="status-badge inspection">Flag for Review</span></td></tr></tbody></table></div></section>
+            <section className="admin-panel nested-panel"><div className="panel-heading"><div><h2>Asset-level financial decisions</h2><p>Repair ratio and recommendation are not a completed disposal or replacement approval.</p></div></div><div className="data-table"><table><thead><tr><th>ASSET / ASSET ID</th><th>DEPARTMENT</th><th>PURCHASE</th><th>CUM. REPAIRS</th><th>RATIO</th><th>RECOMMENDATION</th></tr></thead><tbody><tr><td>CTU-001-014 · Dell OptiPlex PC #14</td><td>COTE</td><td>₱45,000</td><td>₱24,500</td><td>54.44%</td><td><span className="status-badge inspection">Flag for Review</span></td></tr><tr><td>CTU-001-008 · Carrier AC Unit 301</td><td>COTE</td><td>₱52,000</td><td>₱28,000</td><td>53.85%</td><td><span className="status-badge inspection">Flag for Review</span></td></tr></tbody></table></div></section>
           </section>
           <div className="report-cards">{reportKinds.map(([id, title, description]) => <button className="report-card-link" key={id} onClick={() => openReport(id)}><strong>{title}</strong><span>{description}</span><b>View Report →</b></button>)}</div>
         </>
@@ -140,12 +156,12 @@ function Reports({ setPath }) {
           <div className="page-toolbar"><div><h2>Maintenance Performance Report</h2><p>Maintenance / Workshop log / Performance summary</p></div><div className="action-row"><button className="secondary-action" onClick={() => setMode('home')}>Back to Reports</button><button className="primary-action" onClick={() => setMode('export')}>Export PDF</button></div></div>
           <div className="report-summary"><article><span>Work orders</span><strong>{initialTickets.length}</strong></article><article><span>Completed</span><strong>{initialTickets.filter((item) => item.status === 'Completed').length}</strong></article><article><span>Under repair</span><strong>{initialTickets.filter((item) => item.status === 'Assigned').length}</strong></article><article><span>Recorded cost</span><strong>₱1,815</strong></article></div>
           <div className="info-callout">Completion dates and technician costs were not provided for all work orders. Turnaround and SLA metrics cannot be inferred.</div>
-          <div className="data-table"><table><thead><tr><th>WORK ORDER</th><th>ASSET</th><th>ISSUE</th><th>TECHNICIAN</th><th>COST</th><th>STATUS</th></tr></thead><tbody>{initialTickets.map((ticket) => <tr key={ticket.id}><td>{ticket.id}</td><td>{ticket.asset}</td><td>{ticket.issue}</td><td>{ticket.technician}</td><td>Not recorded</td><td>{ticket.status}</td></tr>)}</tbody></table></div>
+          <div className="data-table"><table><thead><tr><th>WORK ORDER</th><th>ASSET</th><th>DEPARTMENT</th><th>ISSUE</th><th>TECHNICIAN</th><th>COST</th><th>STATUS</th></tr></thead><tbody>{initialTickets.map((ticket) => <tr key={ticket.id}><td>{ticket.id}</td><td>{ticket.asset}</td><td>{getTicketDepartmentCode(ticket, scheduleAssets, scheduleDepartments)}</td><td>{ticket.issue}</td><td>{ticket.technician}</td><td>Not recorded</td><td>{ticket.status}</td></tr>)}</tbody></table></div>
         </section>
       )}
 
       {mode === 'detail' && report === 'financial' && (
-        <section className="admin-panel"><div className="page-toolbar"><div><h2>Financial &amp; Retirement Analysis</h2><p>{period} · Financial review of registered assets</p></div><button className="primary-action" onClick={() => setMode('export')}>Export PDF</button></div><div className="report-summary"><article><span>Total Purchase Cost</span><strong>₱{totalCost.toLocaleString()}</strong></article><article><span>Cumulative Repair Cost</span><strong>₱52,500</strong></article><article><span>Weighted Repair Ratio</span><strong>54.12%</strong></article><article><span>Retirement Recommendations</span><strong>2</strong></article></div><div className="info-callout">Recommendation is not a completed disposal or replacement approval. Final decisions require an authorized review.</div><div className="data-table"><table><thead><tr><th>ASSET / ASSET ID</th><th>PURCHASE COST</th><th>CUM. REPAIRS</th><th>RATIO</th><th>RECOMMENDATION</th></tr></thead><tbody><tr><td>CTU-001-014 · Dell OptiPlex PC #14</td><td>₱45,000</td><td>₱24,500</td><td>54.44%</td><td>Assessment recommended</td></tr><tr><td>CTU-001-008 · Carrier AC Unit 301</td><td>₱52,000</td><td>₱28,000</td><td>53.85%</td><td>Assessment recommended</td></tr></tbody></table></div><button className="secondary-action" onClick={() => setMode('home')}>Back to Reports</button></section>
+        <section className="admin-panel"><div className="page-toolbar"><div><h2>Financial &amp; Retirement Analysis</h2><p>{period} · Financial review of registered assets</p></div><button className="primary-action" onClick={() => setMode('export')}>Export PDF</button></div><div className="report-summary"><article><span>Total Purchase Cost</span><strong>₱{totalCost.toLocaleString()}</strong></article><article><span>Cumulative Repair Cost</span><strong>₱52,500</strong></article><article><span>Weighted Repair Ratio</span><strong>54.12%</strong></article><article><span>Retirement Recommendations</span><strong>2</strong></article></div><div className="info-callout">Recommendation is not a completed disposal or replacement approval. Final decisions require an authorized review.</div><div className="data-table"><table><thead><tr><th>ASSET / ASSET ID</th><th>DEPARTMENT</th><th>PURCHASE COST</th><th>CUM. REPAIRS</th><th>RATIO</th><th>RECOMMENDATION</th></tr></thead><tbody><tr><td>CTU-001-014 · Dell OptiPlex PC #14</td><td>COTE</td><td>₱45,000</td><td>₱24,500</td><td>54.44%</td><td>Assessment recommended</td></tr><tr><td>CTU-001-008 · Carrier AC Unit 301</td><td>COTE</td><td>₱52,000</td><td>₱28,000</td><td>53.85%</td><td>Assessment recommended</td></tr></tbody></table></div><button className="secondary-action" onClick={() => setMode('home')}>Back to Reports</button></section>
       )}
 
       {mode === 'detail' && report === 'depreciation' && (
@@ -192,18 +208,18 @@ function Reports({ setPath }) {
       {mode === 'export' && (
         <section className="admin-panel">
           <div className="page-toolbar"><div><h2>Export PDF</h2><p>Reports &amp; Analytics / Read-only financial and completed audit reports</p></div><button className="secondary-action" onClick={() => setMode(report === 'inventory' ? 'home' : 'detail')}>← Back</button></div>
-          <div className="report-filter"><label>REPORT TYPE<select value={report} onChange={(event) => setReport(event.target.value)}>{reportKinds.map(([id, name]) => <option value={id} key={id}>{name}</option>)}</select></label><label>REPORTING PERIOD<select value={period} onChange={(event) => setPeriod(event.target.value)}><option>FY 2026</option><option>FY 2025</option></select></label><label>SCOPE<select><option>All registered assets</option><option>Available assets</option></select></label><label>FORMAT<select><option>PDF</option><option>Print</option></select></label></div>
+          <div className="report-filter export-report-filter"><label>REPORT TYPE<select value={report} onChange={(event) => setReport(event.target.value)}>{reportKinds.map(([id, name]) => <option value={id} key={id}>{name}</option>)}</select></label><label>REPORTING PERIOD<select value={period} onChange={(event) => setPeriod(event.target.value)}><option>FY 2026</option><option>FY 2025</option></select></label><label>DEPARTMENT<select value={exportDepartment} onChange={(event) => report === 'depreciation' ? setScheduleDepartment(event.target.value) : setDepartment(event.target.value)}><option value="All Departments">All Departments</option>{scheduleDepartments.map(({ code, name }) => <option key={code} value={code}>{code} — {name}</option>)}</select></label><label>SCOPE<select><option>All registered assets</option><option>Available assets</option></select></label><label>FORMAT<select><option>PDF</option><option>Print</option></select></label></div>
           <div className="export-options"><label className="check-row"><input type="checkbox" defaultChecked /> Asset rows</label><label className="check-row"><input type="checkbox" defaultChecked /> Totals</label><label className="check-row"><input type="checkbox" defaultChecked /> Retirement notes</label><label className="check-row"><input type="checkbox" defaultChecked /> Source summary</label><button className="primary-action" onClick={() => window.print()}>Export PDF</button></div>
           <section className="admin-panel nested-panel">
             <div className="panel-heading">
               <div>
                 <h2>{reportKinds.find(([id]) => id === report)?.[1]} preview</h2>
-                <p>{report === 'depreciation' ? `Department: ${scheduleDepartment} · Category: ${scheduleCategory} · As of: ${scheduleYear}` : `${period} · Report preview`}</p>
+                <p>{report === 'depreciation' ? `Department: ${scheduleDepartment} · Category: ${scheduleCategory} · As of: ${scheduleYear}` : `${period} · Department: ${department} · Report preview`}</p>
               </div>
             </div>
             {report === 'depreciation'
               ? <DepreciationAssetTable assets={scheduledAssets} departments={scheduleDepartments} />
-              : <div className="data-table"><table><thead><tr><th>ASSET</th><th>PURCHASE COST</th><th>REPAIR COST</th><th>RATIO / STATUS</th></tr></thead><tbody>{initialEquipment.slice(0, 5).map((asset) => <tr key={asset.id}><td>{asset.id} · {asset.name}</td><td>₱{Number(asset.cost).toLocaleString()}</td><td>Not recorded</td><td>{asset.status}</td></tr>)}</tbody></table></div>}
+              : <div className="data-table"><table><thead><tr><th>ASSET</th><th>PURCHASE COST</th><th>REPAIR COST</th><th>RATIO / STATUS</th></tr></thead><tbody>{exportAssets.length ? exportAssets.map((asset) => <tr key={asset.id}><td>{asset.id} · {asset.name}</td><td>₱{Number(asset.cost).toLocaleString()}</td><td>Not recorded</td><td>{asset.status}</td></tr>) : <tr><td colSpan="4">No assets match the selected department.</td></tr>}</tbody></table></div>}
           </section>
         </section>
       )}

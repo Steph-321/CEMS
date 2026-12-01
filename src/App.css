@@ -22,26 +22,39 @@
   inset: 0;
   display: flex;
   justify-content: flex-end;
-  background: rgba(25, 36, 52, .42);
-  backdrop-filter: blur(2px);
+  overflow: hidden;
+  background: rgba(19, 30, 47, .42);
+  backdrop-filter: blur(3px);
   animation: staff-schedule-scrim-in .16s ease both;
 }
 
 .staff-schedule-drawer {
-  width: min(440px, 100%);
-  height: 100%;
+  width: min(480px, 100%);
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-left: 1px solid #e8edf2;
   background: #fff;
-  padding: 24px;
+  padding: 24px 28px;
   box-shadow: -16px 0 48px rgba(17, 26, 40, .16);
+  scrollbar-color: #cbd4df transparent;
+  scrollbar-width: thin;
   animation: staff-schedule-drawer-in .24s cubic-bezier(.2, .75, .25, 1) both;
 }
 
 .staff-schedule-drawer-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
   display: flex;
   align-items: center;
   gap: 8px;
+  border-bottom: 1px solid #edf0f3;
+  background: #fff;
+  padding: 2px 0 12px;
   color: #77869a;
   font-size: 10px;
   font-weight: 700;
@@ -67,7 +80,7 @@
 }
 
 .staff-schedule-drawer h2 {
-  margin: 20px 0 6px;
+  margin: 18px 0 6px;
   color: #26364d;
   font-size: 21px;
   letter-spacing: -.025em;
@@ -91,6 +104,10 @@
 
 .staff-schedule-drawer-details div {
   min-width: 0;
+}
+
+.staff-schedule-drawer-detail-wide {
+  grid-column: 1 / -1;
 }
 
 .staff-schedule-drawer-details dt {
@@ -5162,7 +5179,8 @@
   z-index: 1050;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-items: safe center;
+  overflow-y: auto;
   background: rgba(25, 36, 52, .48);
   padding: 18px;
   animation: staff-schedule-scrim-in .16s ease both;
@@ -5171,6 +5189,7 @@
 .staff-schedule-form-page {
   width: min(760px, 100%);
   max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
   overflow-y: auto;
   border: 1px solid #e7ebf0;
   border-radius: 17px;
@@ -9997,8 +10016,9 @@ color: #fff;
 .admin-shell.superadmin-shell .superadmin-user-list-panel .role-pill,
 .admin-shell.superadmin-shell .superadmin-user-list-panel .status-badge { font-size: 9px; }
 .admin-shell.superadmin-shell .superadmin-user-list-panel .data-table td::before { font-size: 10px; }
-.admin-shell.superadmin-shell .superadmin-department-card span { font-size: 13px; }
-.admin-shell.superadmin-shell .superadmin-department-card small { font-size: 13px; }
+.admin-shell.superadmin-shell .superadmin-department-card span { font-size: 11px; }
+.admin-shell.superadmin-shell .superadmin-department-card strong { font-size: 20px; }
+.admin-shell.superadmin-shell .superadmin-department-card small { font-size: 11px; }
 .admin-shell.superadmin-shell .superadmin-dashboard .data-table th,
 .admin-shell.superadmin-shell .superadmin-dashboard .data-table td { font-size: 13px; }
 .admin-shell.superadmin-shell .superadmin-dashboard .panel-heading p,
@@ -10022,8 +10042,131 @@ color: #fff;
 .admin-shell.superadmin-shell .depreciation-schedule .report-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .admin-shell.superadmin-shell .depreciation-schedule .report-summary article:nth-child(3) strong { font-size: 16px; }
 .admin-shell.superadmin-shell .depreciation-data-table table { min-width: 1320px; }
+.admin-shell .export-report-filter label:first-child { flex: 2 1 220px; }
+
+.admin-shell.superadmin-shell .maintenance-summary-cards span { font-size: 11px; }
+.admin-shell.superadmin-shell .maintenance-summary-cards strong { font-size: 18px; }
+.admin-shell.superadmin-shell .maintenance-summary-cards small { font-size: 10px; }
 
 @media (max-width: 680px) {
   .admin-shell.superadmin-shell .depreciation-schedule .report-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.admin-shell.superadmin-shell .inventory-summary,
+.admin-shell.superadmin-shell .report-summary,
+.admin-shell.superadmin-shell .dashboard-kpis.superadmin-department-grid {
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.admin-shell.superadmin-shell .dashboard-kpis.superadmin-department-grid {
+  height: auto;
+  margin-top: 0;
+}
+
+.admin-shell.superadmin-shell .inventory-summary article,
+.admin-shell.superadmin-shell .report-summary article,
+.admin-shell.superadmin-shell .superadmin-department-grid .superadmin-department-card {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 120px;
+  border: 1px solid #e3e8ef;
+  border-top: 3px solid #d92931;
+  border-radius: 10px;
+  background: #fff;
+  padding: 16px;
+  box-shadow: 0 3px 12px rgba(38, 54, 77, .05);
+}
+
+.admin-shell.superadmin-shell .inventory-summary article,
+.admin-shell.superadmin-shell .report-summary article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.admin-shell.superadmin-shell .inventory-summary span,
+.admin-shell.superadmin-shell .report-summary span,
+.admin-shell.superadmin-shell .superadmin-department-card span {
+  color: #748397;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.admin-shell.superadmin-shell .inventory-summary strong,
+.admin-shell.superadmin-shell .report-summary strong {
+  margin: 7px 0 4px;
+  color: #25344a;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.admin-shell.superadmin-shell .inventory-summary small,
+.admin-shell.superadmin-shell .report-summary small,
+.admin-shell.superadmin-shell .superadmin-department-card small {
+  color: #7d8b9e;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.admin-shell.superadmin-shell .superadmin-department-grid .superadmin-department-card {
+  height: 100%;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16px;
+}
+
+.admin-shell.superadmin-shell .superadmin-department-grid .superadmin-department-card:nth-child(n) {
+  border-top-color: #d92931;
+}
+
+.admin-shell.superadmin-shell .superadmin-department-card > div {
+  gap: 5px;
+}
+
+.admin-shell.superadmin-shell .superadmin-department-card span {
+  letter-spacing: .04em;
+}
+
+.admin-shell.superadmin-shell .superadmin-department-card strong {
+  margin: 0;
+  color: #25344a;
+  font-size: 20px;
+  line-height: 1.15;
+}
+
+@media (max-width: 980px) {
+  .admin-shell.superadmin-shell .inventory-summary,
+  .admin-shell.superadmin-shell .report-summary,
+  .admin-shell.superadmin-shell .dashboard-kpis.superadmin-department-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .admin-shell.superadmin-shell .inventory-summary,
+  .admin-shell.superadmin-shell .report-summary,
+  .admin-shell.superadmin-shell .dashboard-kpis.superadmin-department-grid {
+    gap: 10px;
+  }
+
+  .admin-shell.superadmin-shell .inventory-summary article,
+  .admin-shell.superadmin-shell .report-summary article,
+  .admin-shell.superadmin-shell .superadmin-department-grid .superadmin-department-card {
+    min-height: 108px;
+    padding: 12px;
+  }
+
+  .admin-shell.superadmin-shell .inventory-summary strong,
+  .admin-shell.superadmin-shell .report-summary strong {
+    font-size: 20px;
+  }
+
+  .admin-shell.superadmin-shell .superadmin-department-card small {
+    font-size: 11px;
+  }
 }
 
