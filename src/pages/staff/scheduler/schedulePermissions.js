@@ -28,10 +28,10 @@ const permissionMatrix = {
   },
   staff: {
     canCreateSchedule: true,
-    canEditSchedule: false,
-    canDeleteSchedule: false,
+    canEditSchedule: true,
+    canDeleteSchedule: true,
     canManageQuarterlyRules: false,
-    canUpdateStatus: false,
+    canUpdateStatus: true,
   },
   viewer: {
     canCreateSchedule: false,
@@ -105,21 +105,19 @@ export function getSchedulePermissions(role, schedule = null, actor = getSchedul
   )
   const isAssignedToActor = Boolean(
     schedule
-    (actorId && (schedule.createdByUserId === actorId || schedule.assignedToUserId === actorId))
-      || (actorName && schedule.coordinator?.trim().toLowerCase() === actorName),
+    && ((actorId && (schedule.createdByUserId === actorId || schedule.assignedToUserId === actorId))
+      || (actorName && schedule.coordinator?.trim().toLowerCase() === actorName)),
   )
   const permissions = permissionMatrix[normalizedRole] || permissionMatrix.viewer
 
   return {
-    canCreateSchedule: isAdmin || (
-      isStaff
-      && String(type || '').toLowerCase().includes('inspect')
-      && frequency !== 'quarterly'
-    ),
-    canEditSchedule: isAdmin || (isStaff && isAssignedToActor),
-    canDeleteSchedule: isAdmin || (isStaff && isCreatedByActor),
+    canCreateSchedule: permissions.canCreateSchedule
+      && (!isStaff || String(type || '').toLowerCase().includes('inspect'))
+      && (frequency !== 'quarterly' || isAdmin),
+    canEditSchedule: permissions.canEditSchedule && (!isStaff || isAssignedToActor),
+    canDeleteSchedule: permissions.canDeleteSchedule && (!isStaff || isCreatedByActor),
     canManageQuarterlyRules: permissions.canManageQuarterlyRules,
-    canUpdateStatus: isAdmin || (isStaff && isAssignedToActor),
+    canUpdateStatus: permissions.canUpdateStatus && (!isStaff || isAssignedToActor),
   }
 }
 
@@ -136,5 +134,6 @@ export function canCancelSchedule(role, schedule, actor) {
 }
 
 export function canManageQuarterlySeries(role) {
-  return getSchedulePermissions(role).canManageQuarterlyRules
+  const normalizedRole = normalizeSchedulerRole(role)
+  return normalizedRole === 'admin' || normalizedRole === 'superadmin'
 }

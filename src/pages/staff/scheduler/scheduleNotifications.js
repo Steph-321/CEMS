@@ -41,7 +41,7 @@ export function persistScheduleNotifications(notifications, dispatch = true) {
 function getRecipients(schedule) {
   const accounts = getLocalAccounts()
   const adminUserIds = accounts
-    .filter((account) => normalizeSchedulerRole(account.role) === 'admin')
+    .filter((account) => ['admin', 'superadmin'].includes(normalizeSchedulerRole(account.role)))
     .map((account) => account.id)
   const coordinatorAccount = findAccountByName(schedule.coordinator)
   const currentUser = getCurrentUser()
@@ -50,12 +50,12 @@ function getRecipients(schedule) {
     schedule.assignedToUserId,
     coordinatorAccount?.id,
   ].filter(Boolean))
-  if (currentUser && normalizeSchedulerRole(currentUser.role) === 'admin') {
+  if (currentUser && ['admin', 'superadmin'].includes(normalizeSchedulerRole(currentUser.role))) {
     recipientUserIds.add(currentUser.id)
   }
   return {
     recipientUserIds: [...recipientUserIds],
-    recipientRoles: ['admin'],
+    recipientRoles: ['admin', 'superadmin'],
     recipientNames: [schedule.coordinator].filter(Boolean),
   }
 }
@@ -68,6 +68,7 @@ function createNotification({
   createdAt,
   dedupeKey,
 }) {
+  const recipients = getRecipients(schedule)
   return {
     id: globalThis.crypto?.randomUUID?.() || `notice-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
     type,
@@ -75,9 +76,9 @@ function createNotification({
     message,
     scheduleId: schedule.id,
     scheduleDate: schedule.date,
-    recipientUserIds: getRecipients(schedule).recipientUserIds,
-    recipientRoles: ['admin'],
-    recipientNames: getRecipients(schedule).recipientNames,
+    recipientUserIds: recipients.recipientUserIds,
+    recipientRoles: recipients.recipientRoles,
+    recipientNames: recipients.recipientNames,
     createdAt: createdAt.toISOString(),
     read: false,
     ...(dedupeKey ? { dedupeKey } : {}),
@@ -89,6 +90,7 @@ export function createScheduleChangeNotification({ action, schedule, actorName, 
     created: 'created',
     updated: 'updated',
     canceled: 'canceled',
+    deleted: 'deleted',
   }[action]
   if (!actionText) throw new Error(`Unsupported schedule notification action: ${action}`)
 
@@ -182,7 +184,7 @@ export function evaluateScheduleAlerts(schedules, notifications, now = new Date(
 }
 
 export function isNotificationForUser(notification, role, actor) {
-  if (role === 'admin' && notification.recipientRoles?.includes('admin')) return true
+  if (['admin', 'superadmin'].includes(role) && notification.recipientRoles?.includes(role)) return true
   if (actor?.id && notification.recipientUserIds?.includes(actor.id)) return true
   const actorName = actor?.name?.trim().toLowerCase()
   return Boolean(actorName && notification.recipientNames?.some((name) => name.trim().toLowerCase() === actorName))

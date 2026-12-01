@@ -1763,6 +1763,11 @@
   opacity: .56;
 }
 
+.staff-schedule-create-button:disabled:hover {
+  background: #ef3b43;
+  transform: none;
+}
+
 .staff-notice-section {
   margin-top: 24px;
 }
@@ -4237,6 +4242,22 @@
   line-height: 1.5;
 }
 
+.staff-schedule-page {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  container-type: inline-size;
+}
+
+.staff-schedule-page .staff-view-heading {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.staff-schedule-page .staff-view-heading > div {
+  flex: 1 1 190px;
+}
+
 .staff-schedule-calendar {
   min-width: 0;
   max-width: none;
@@ -5502,7 +5523,7 @@
   to { transform: scale(1); }
 }
 
-@media (max-width: 900px) {
+@container (max-width: 760px) {
   .staff-schedule-layout {
     grid-template-columns: minmax(0, 1fr);
   }
