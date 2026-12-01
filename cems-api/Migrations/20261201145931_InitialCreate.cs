@@ -14,18 +14,22 @@ namespace cems_api.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
-                name: "CampusLocation",
+                name: "Department",
                 columns: table => new
                 {
-                    LocationId = table.Column<int>(type: "int", nullable: false)
+                    DepartmentId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    BuildingName = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
-                    RoomNumber = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false),
-                    Description = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true)
+                    Code = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
+                    DepartmentHead = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true),
+                    ContactEmail = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: true),
+                    IsActive = table.Column<bool>(type: "bit", nullable: false, defaultValue: true),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_CampusLocation", x => x.LocationId);
+                    table.PrimaryKey("PK_Department", x => x.DepartmentId);
                 });
 
             migrationBuilder.CreateTable(
@@ -35,7 +39,8 @@ namespace cems_api.Migrations
                     CategoryId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     CategoryName = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
-                    Description = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true)
+                    Description = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true),
+                    IsActive = table.Column<bool>(type: "bit", nullable: false, defaultValue: true)
                 },
                 constraints: table =>
                 {
@@ -62,31 +67,37 @@ namespace cems_api.Migrations
                 {
                     EquipmentId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    AssetCode = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
-                    StaffAssetTag = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
-                    EquipmentName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
+                    DepartmentId = table.Column<int>(type: "int", nullable: false),
                     CategoryId = table.Column<int>(type: "int", nullable: false),
-                    LocationId = table.Column<int>(type: "int", nullable: false),
+                    Location = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: true),
+                    AssetCode = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    StaffAssetTag = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: true),
+                    EquipmentName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
+                    Brand = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: true),
                     Model = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
                     SerialNumber = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
                     AssetDate = table.Column<DateOnly>(type: "date", nullable: false),
                     AcquisitionCost = table.Column<decimal>(type: "decimal(12,2)", nullable: false),
-                    Condition = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
-                    AvailabilityStatus = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    Condition = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false, defaultValue: "Good"),
+                    AvailabilityStatus = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false, defaultValue: "Available"),
+                    UsefulLifeYears = table.Column<int>(type: "int", nullable: true),
+                    ResidualValue = table.Column<decimal>(type: "decimal(12,2)", nullable: true),
                     WarrantyCoverage = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: true),
                     WarrantyExpiry = table.Column<DateOnly>(type: "date", nullable: true),
-                    WarrantyStatus = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
+                    IsRetired = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Equipment", x => x.EquipmentId);
+                    table.CheckConstraint("CK_Equipment_AvailabilityStatus", "[AvailabilityStatus] IN ('Available','Under Maintenance','Out of Service','Retired')");
+                    table.CheckConstraint("CK_Equipment_Condition", "[Condition] IN ('Good','Fair','Needs Repair','Unserviceable')");
                     table.ForeignKey(
-                        name: "FK_Equipment_CampusLocation_LocationId",
-                        column: x => x.LocationId,
-                        principalTable: "CampusLocation",
-                        principalColumn: "LocationId",
+                        name: "FK_Equipment_Department_DepartmentId",
+                        column: x => x.DepartmentId,
+                        principalTable: "Department",
+                        principalColumn: "DepartmentId",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_Equipment_EquipmentCategory_CategoryId",
@@ -97,29 +108,44 @@ namespace cems_api.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "User",
+                name: "Users",
                 columns: table => new
                 {
                     UserId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     RoleId = table.Column<int>(type: "int", nullable: false),
+                    DepartmentId = table.Column<int>(type: "int", nullable: true),
                     FullName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
                     Username = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
                     Email = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
                     PasswordHash = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: false),
-                    AccountStatus = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
+                    AccountStatus = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false, defaultValue: "Active"),
+                    MustChangePassword = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
                     LastLogin = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedByUserId = table.Column<int>(type: "int", nullable: true)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_User", x => x.UserId);
+                    table.PrimaryKey("PK_Users", x => x.UserId);
+                    table.CheckConstraint("CK_Users_AccountStatus", "[AccountStatus] IN ('Active','Deactivated')");
                     table.ForeignKey(
-                        name: "FK_User_Role_RoleId",
+                        name: "FK_Users_Department_DepartmentId",
+                        column: x => x.DepartmentId,
+                        principalTable: "Department",
+                        principalColumn: "DepartmentId",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Users_Role_RoleId",
                         column: x => x.RoleId,
                         principalTable: "Role",
                         principalColumn: "RoleId",
                         onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Users_Users_CreatedByUserId",
+                        column: x => x.CreatedByUserId,
+                        principalTable: "Users",
+                        principalColumn: "UserId");
                 });
 
             migrationBuilder.CreateTable(
@@ -140,79 +166,40 @@ namespace cems_api.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_DepreciationRecord", x => x.DepreciationId);
+                    table.CheckConstraint("CK_DepreciationRecord_Method", "[DepreciationMethod] IS NULL OR [DepreciationMethod] IN ('Straight-Line','Declining Balance')");
                     table.ForeignKey(
                         name: "FK_DepreciationRecord_Equipment_EquipmentId",
                         column: x => x.EquipmentId,
                         principalTable: "Equipment",
                         principalColumn: "EquipmentId",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
-                name: "RetirementAssessment",
-                columns: table => new
-                {
-                    AssessmentId = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    EquipmentId = table.Column<int>(type: "int", nullable: false),
-                    ReportingPeriod = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
-                    PurchaseCost = table.Column<decimal>(type: "decimal(12,2)", nullable: false),
-                    CumulativeRepairCost = table.Column<decimal>(type: "decimal(12,2)", nullable: false),
-                    RepairRatio = table.Column<decimal>(type: "decimal(6,2)", nullable: false),
-                    Recommendation = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: true),
-                    DecisionStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: true),
-                    AssessedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    Notes = table.Column<string>(type: "nvarchar(max)", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_RetirementAssessment", x => x.AssessmentId);
-                    table.ForeignKey(
-                        name: "FK_RetirementAssessment_Equipment_EquipmentId",
-                        column: x => x.EquipmentId,
-                        principalTable: "Equipment",
-                        principalColumn: "EquipmentId",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "AssetActivityLog",
+                name: "EquipmentActivityLog",
                 columns: table => new
                 {
                     ActivityId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     EquipmentId = table.Column<int>(type: "int", nullable: false),
                     PerformedByUserId = table.Column<int>(type: "int", nullable: true),
-                    FromLocationId = table.Column<int>(type: "int", nullable: true),
-                    ToLocationId = table.Column<int>(type: "int", nullable: true),
                     ActivityType = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false),
-                    ActivityDescription = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    ActivityDescription = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     ActivityAt = table.Column<DateTime>(type: "datetime2", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_AssetActivityLog", x => x.ActivityId);
+                    table.PrimaryKey("PK_EquipmentActivityLog", x => x.ActivityId);
                     table.ForeignKey(
-                        name: "FK_AssetActivityLog_CampusLocation_FromLocationId",
-                        column: x => x.FromLocationId,
-                        principalTable: "CampusLocation",
-                        principalColumn: "LocationId",
-                        onDelete: ReferentialAction.SetNull);
-                    table.ForeignKey(
-                        name: "FK_AssetActivityLog_CampusLocation_ToLocationId",
-                        column: x => x.ToLocationId,
-                        principalTable: "CampusLocation",
-                        principalColumn: "LocationId");
-                    table.ForeignKey(
-                        name: "FK_AssetActivityLog_Equipment_EquipmentId",
+                        name: "FK_EquipmentActivityLog_Equipment_EquipmentId",
                         column: x => x.EquipmentId,
                         principalTable: "Equipment",
                         principalColumn: "EquipmentId",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
-                        name: "FK_AssetActivityLog_User_PerformedByUserId",
+                        name: "FK_EquipmentActivityLog_Users_PerformedByUserId",
                         column: x => x.PerformedByUserId,
-                        principalTable: "User",
+                        principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.SetNull);
                 });
@@ -224,35 +211,47 @@ namespace cems_api.Migrations
                     ScheduleId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     EquipmentId = table.Column<int>(type: "int", nullable: false),
-                    LocationId = table.Column<int>(type: "int", nullable: false),
-                    CoordinatorUserId = table.Column<int>(type: "int", nullable: false),
+                    StaffUserId = table.Column<int>(type: "int", nullable: false),
+                    Location = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: true),
                     Title = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
                     ScheduleType = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
                     ScheduleDate = table.Column<DateOnly>(type: "date", nullable: false),
                     StartTime = table.Column<TimeOnly>(type: "time", nullable: false),
                     EndTime = table.Column<TimeOnly>(type: "time", nullable: false),
                     Description = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    ScheduleStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false)
+                    ScheduleStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false, defaultValue: "Scheduled"),
+                    CreatedByUserId = table.Column<int>(type: "int", nullable: true),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CancelledByUserId = table.Column<int>(type: "int", nullable: true),
+                    CancelledAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    CancellationReason = table.Column<string>(type: "nvarchar(255)", maxLength: 255, nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_EquipmentSchedule", x => x.ScheduleId);
-                    table.ForeignKey(
-                        name: "FK_EquipmentSchedule_CampusLocation_LocationId",
-                        column: x => x.LocationId,
-                        principalTable: "CampusLocation",
-                        principalColumn: "LocationId",
-                        onDelete: ReferentialAction.Restrict);
+                    table.CheckConstraint("CK_EquipmentSchedule_Status", "[ScheduleStatus] IN ('Scheduled','Confirmed','Approved','Cancelled')");
+                    table.CheckConstraint("CK_EquipmentSchedule_TimeRange", "[EndTime] > [StartTime]");
+                    table.CheckConstraint("CK_EquipmentSchedule_Type", "[ScheduleType] IN ('Equipment session','Maintenance','Inspection','Appointment')");
                     table.ForeignKey(
                         name: "FK_EquipmentSchedule_Equipment_EquipmentId",
                         column: x => x.EquipmentId,
                         principalTable: "Equipment",
                         principalColumn: "EquipmentId",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
-                        name: "FK_EquipmentSchedule_User_CoordinatorUserId",
-                        column: x => x.CoordinatorUserId,
-                        principalTable: "User",
+                        name: "FK_EquipmentSchedule_Users_CancelledByUserId",
+                        column: x => x.CancelledByUserId,
+                        principalTable: "Users",
+                        principalColumn: "UserId");
+                    table.ForeignKey(
+                        name: "FK_EquipmentSchedule_Users_CreatedByUserId",
+                        column: x => x.CreatedByUserId,
+                        principalTable: "Users",
+                        principalColumn: "UserId");
+                    table.ForeignKey(
+                        name: "FK_EquipmentSchedule_Users_StaffUserId",
+                        column: x => x.StaffUserId,
+                        principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -280,11 +279,11 @@ namespace cems_api.Migrations
                         column: x => x.EquipmentId,
                         principalTable: "Equipment",
                         principalColumn: "EquipmentId",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
-                        name: "FK_EquipmentStatusHistory_User_ChangedByUserId",
+                        name: "FK_EquipmentStatusHistory_Users_ChangedByUserId",
                         column: x => x.ChangedByUserId,
-                        principalTable: "User",
+                        principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -304,21 +303,24 @@ namespace cems_api.Migrations
                     InspectionNotes = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     Outcome = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: true),
                     NextInspectionDate = table.Column<DateOnly>(type: "date", nullable: true),
-                    PhotoUrl = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true)
+                    PhotoUrl = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Inspection", x => x.InspectionId);
+                    table.CheckConstraint("CK_Inspection_InspectionType", "[InspectionType] IN ('Routine','Quarterly','Annual','Post-Repair','Pre-Retirement')");
+                    table.CheckConstraint("CK_Inspection_Outcome", "[Outcome] IS NULL OR [Outcome] IN ('Passed','Failed','Conditional','Pending')");
                     table.ForeignKey(
                         name: "FK_Inspection_Equipment_EquipmentId",
                         column: x => x.EquipmentId,
                         principalTable: "Equipment",
                         principalColumn: "EquipmentId",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
-                        name: "FK_Inspection_User_InspectorUserId",
+                        name: "FK_Inspection_Users_InspectorUserId",
                         column: x => x.InspectorUserId,
-                        principalTable: "User",
+                        principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -329,18 +331,24 @@ namespace cems_api.Migrations
                 {
                     RequestId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
+                    RequestCode = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false),
                     EquipmentId = table.Column<int>(type: "int", nullable: false),
-                    ReporterUserId = table.Column<int>(type: "int", nullable: false),
-                    IssueCategory = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: true),
-                    Severity = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: true),
+                    ReporterUserId = table.Column<int>(type: "int", nullable: true),
+                    IssueCategory = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: false),
+                    Severity = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
                     Description = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     AttachmentUrl = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    RequestStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false, defaultValue: "Unassigned"),
                     SubmittedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    RequestStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false)
+                    ClosedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    AdminNotes = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_MaintenanceRequest", x => x.RequestId);
+                    table.CheckConstraint("CK_MaintenanceRequest_IssueCategory", "[IssueCategory] IN ('Hardware Failure','Damage','Software Issue','Preventive Maintenance','Other')");
+                    table.CheckConstraint("CK_MaintenanceRequest_RequestStatus", "[RequestStatus] IN ('Unassigned','Assigned','In Progress','Completed','Unserviceable','Cancelled')");
+                    table.CheckConstraint("CK_MaintenanceRequest_Severity", "[Severity] IN ('Low','Medium','High','Critical')");
                     table.ForeignKey(
                         name: "FK_MaintenanceRequest_Equipment_EquipmentId",
                         column: x => x.EquipmentId,
@@ -348,11 +356,46 @@ namespace cems_api.Migrations
                         principalColumn: "EquipmentId",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
-                        name: "FK_MaintenanceRequest_User_ReporterUserId",
+                        name: "FK_MaintenanceRequest_Users_ReporterUserId",
                         column: x => x.ReporterUserId,
-                        principalTable: "User",
+                        principalTable: "Users",
                         principalColumn: "UserId",
+                        onDelete: ReferentialAction.SetNull);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "RetirementAssessment",
+                columns: table => new
+                {
+                    AssessmentId = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    EquipmentId = table.Column<int>(type: "int", nullable: false),
+                    AssessedByUserId = table.Column<int>(type: "int", nullable: true),
+                    ReportingPeriod = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    PurchaseCost = table.Column<decimal>(type: "decimal(12,2)", nullable: false),
+                    CumulativeRepairCost = table.Column<decimal>(type: "decimal(12,2)", nullable: false),
+                    RepairRatio = table.Column<decimal>(type: "decimal(6,4)", nullable: false),
+                    Recommendation = table.Column<string>(type: "nvarchar(60)", maxLength: 60, nullable: true),
+                    DecisionStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: true),
+                    AssessedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    Notes = table.Column<string>(type: "nvarchar(max)", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_RetirementAssessment", x => x.AssessmentId);
+                    table.CheckConstraint("CK_RetirementAssessment_Decision", "[DecisionStatus] IS NULL OR [DecisionStatus] IN ('Pending','Review','Approve Retirement','Keep')");
+                    table.ForeignKey(
+                        name: "FK_RetirementAssessment_Equipment_EquipmentId",
+                        column: x => x.EquipmentId,
+                        principalTable: "Equipment",
+                        principalColumn: "EquipmentId",
                         onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_RetirementAssessment_Users_AssessedByUserId",
+                        column: x => x.AssessedByUserId,
+                        principalTable: "Users",
+                        principalColumn: "UserId",
+                        onDelete: ReferentialAction.SetNull);
                 });
 
             migrationBuilder.CreateTable(
@@ -365,12 +408,13 @@ namespace cems_api.Migrations
                     StaffUserId = table.Column<int>(type: "int", nullable: false),
                     AssignedByUserId = table.Column<int>(type: "int", nullable: true),
                     AssignedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    AssignmentStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false),
-                    Notes = table.Column<string>(type: "nvarchar(max)", nullable: true)
+                    AssignmentStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false, defaultValue: "Active"),
+                    Notes = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_MaintenanceAssignment", x => x.AssignmentId);
+                    table.CheckConstraint("CK_MaintenanceAssignment_Status", "[AssignmentStatus] IN ('Active','Superseded','Cancelled')");
                     table.ForeignKey(
                         name: "FK_MaintenanceAssignment_MaintenanceRequest_RequestId",
                         column: x => x.RequestId,
@@ -378,14 +422,14 @@ namespace cems_api.Migrations
                         principalColumn: "RequestId",
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_MaintenanceAssignment_User_AssignedByUserId",
+                        name: "FK_MaintenanceAssignment_Users_AssignedByUserId",
                         column: x => x.AssignedByUserId,
-                        principalTable: "User",
+                        principalTable: "Users",
                         principalColumn: "UserId");
                     table.ForeignKey(
-                        name: "FK_MaintenanceAssignment_User_StaffUserId",
+                        name: "FK_MaintenanceAssignment_Users_StaffUserId",
                         column: x => x.StaffUserId,
-                        principalTable: "User",
+                        principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -396,13 +440,15 @@ namespace cems_api.Migrations
                 {
                     MaintenanceLogId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    RequestId = table.Column<int>(type: "int", nullable: false),
-                    TechnicianId = table.Column<int>(type: "int", nullable: false),
+                    RequestId = table.Column<int>(type: "int", nullable: true),
+                    EquipmentId = table.Column<int>(type: "int", nullable: false),
+                    TechnicianUserId = table.Column<int>(type: "int", nullable: false),
                     ActionPerformed = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
                     RepairSteps = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     PartsReplaced = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    RepairCost = table.Column<decimal>(type: "decimal(10,2)", nullable: true),
-                    MaintenanceStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: true),
+                    RepairCost = table.Column<decimal>(type: "decimal(12,2)", nullable: true),
+                    MaintenanceStatus = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false, defaultValue: "In Progress"),
+                    UnserviceableReason = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     StartedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     CompletedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     EvidenceUrl = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true)
@@ -410,6 +456,13 @@ namespace cems_api.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_MaintenanceLog", x => x.MaintenanceLogId);
+                    table.CheckConstraint("CK_MaintenanceLog_Status", "[MaintenanceStatus] IN ('In Progress','Completed','Unserviceable')");
+                    table.ForeignKey(
+                        name: "FK_MaintenanceLog_Equipment_EquipmentId",
+                        column: x => x.EquipmentId,
+                        principalTable: "Equipment",
+                        principalColumn: "EquipmentId",
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_MaintenanceLog_MaintenanceRequest_RequestId",
                         column: x => x.RequestId,
@@ -417,9 +470,9 @@ namespace cems_api.Migrations
                         principalColumn: "RequestId",
                         onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
-                        name: "FK_MaintenanceLog_User_TechnicianId",
-                        column: x => x.TechnicianId,
-                        principalTable: "User",
+                        name: "FK_MaintenanceLog_Users_TechnicianUserId",
+                        column: x => x.TechnicianUserId,
+                        principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -431,17 +484,19 @@ namespace cems_api.Migrations
                     NotificationId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     RecipientUserId = table.Column<int>(type: "int", nullable: true),
+                    RecipientRoleId = table.Column<int>(type: "int", nullable: true),
                     EquipmentId = table.Column<int>(type: "int", nullable: true),
                     RequestId = table.Column<int>(type: "int", nullable: true),
                     NotificationType = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
                     Title = table.Column<string>(type: "nvarchar(150)", maxLength: 150, nullable: false),
                     Message = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    IsRead = table.Column<bool>(type: "bit", nullable: false),
+                    IsRead = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Notification", x => x.NotificationId);
+                    table.CheckConstraint("CK_Notification_Type", "[NotificationType] IN ('Maintenance','Warranty','Audit','Inspection','Schedule','System')");
                     table.ForeignKey(
                         name: "FK_Notification_Equipment_EquipmentId",
                         column: x => x.EquipmentId,
@@ -455,11 +510,28 @@ namespace cems_api.Migrations
                         principalColumn: "RequestId",
                         onDelete: ReferentialAction.SetNull);
                     table.ForeignKey(
-                        name: "FK_Notification_User_RecipientUserId",
+                        name: "FK_Notification_Role_RecipientRoleId",
+                        column: x => x.RecipientRoleId,
+                        principalTable: "Role",
+                        principalColumn: "RoleId",
+                        onDelete: ReferentialAction.SetNull);
+                    table.ForeignKey(
+                        name: "FK_Notification_Users_RecipientUserId",
                         column: x => x.RecipientUserId,
-                        principalTable: "User",
+                        principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.SetNull);
+                });
+
+            migrationBuilder.InsertData(
+                table: "Department",
+                columns: new[] { "DepartmentId", "Code", "ContactEmail", "CreatedAt", "DepartmentHead", "IsActive", "Name", "UpdatedAt" },
+                values: new object[,]
+                {
+                    { 1, "COTE", null, new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, true, "College of Technology and Engineering", null },
+                    { 2, "COED", null, new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, true, "College of Education", null },
+                    { 3, "CAS", null, new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, true, "College of Arts and Sciences", null },
+                    { 4, "CHMT", null, new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, true, "College of Hospitality Management and Tourism", null }
                 });
 
             migrationBuilder.InsertData(
@@ -467,34 +539,22 @@ namespace cems_api.Migrations
                 columns: new[] { "RoleId", "Description", "RoleName" },
                 values: new object[,]
                 {
-                    { 1, "Full system access", "Administrator" },
-                    { 2, "Equipment and maintenance operations", "Staff" }
+                    { 1, "Campus-wide system access. Manages departments, administrators, and system settings.", "SuperAdmin" },
+                    { 2, "Department-scoped access. Manages equipment, maintenance, inspections, and staff.", "Administrator" },
+                    { 3, "Task-scoped access. Views assigned maintenance tasks and department equipment.", "Staff" }
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_AssetActivityLog_EquipmentId",
-                table: "AssetActivityLog",
-                column: "EquipmentId");
+                name: "IX_Department_Code",
+                table: "Department",
+                column: "Code",
+                unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_AssetActivityLog_FromLocationId",
-                table: "AssetActivityLog",
-                column: "FromLocationId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_AssetActivityLog_PerformedByUserId",
-                table: "AssetActivityLog",
-                column: "PerformedByUserId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_AssetActivityLog_ToLocationId",
-                table: "AssetActivityLog",
-                column: "ToLocationId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_DepreciationRecord_EquipmentId",
+                name: "IX_DepreciationRecord_EquipmentId_FiscalYear",
                 table: "DepreciationRecord",
-                column: "EquipmentId");
+                columns: new[] { "EquipmentId", "FiscalYear" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Equipment_AssetCode",
@@ -503,19 +563,62 @@ namespace cems_api.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_Equipment_AvailabilityStatus",
+                table: "Equipment",
+                column: "AvailabilityStatus");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Equipment_CategoryId",
                 table: "Equipment",
                 column: "CategoryId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Equipment_LocationId",
+                name: "IX_Equipment_DepartmentId",
                 table: "Equipment",
-                column: "LocationId");
+                column: "DepartmentId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_EquipmentSchedule_CoordinatorUserId",
+                name: "IX_Equipment_IsRetired",
+                table: "Equipment",
+                column: "IsRetired");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Equipment_SerialNumber",
+                table: "Equipment",
+                column: "SerialNumber",
+                unique: true,
+                filter: "[SerialNumber] IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_EquipmentActivityLog_ActivityAt",
+                table: "EquipmentActivityLog",
+                column: "ActivityAt");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_EquipmentActivityLog_EquipmentId",
+                table: "EquipmentActivityLog",
+                column: "EquipmentId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_EquipmentActivityLog_PerformedByUserId",
+                table: "EquipmentActivityLog",
+                column: "PerformedByUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_EquipmentCategory_CategoryName",
+                table: "EquipmentCategory",
+                column: "CategoryName",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_EquipmentSchedule_CancelledByUserId",
                 table: "EquipmentSchedule",
-                column: "CoordinatorUserId");
+                column: "CancelledByUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_EquipmentSchedule_CreatedByUserId",
+                table: "EquipmentSchedule",
+                column: "CreatedByUserId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_EquipmentSchedule_EquipmentId",
@@ -523,9 +626,19 @@ namespace cems_api.Migrations
                 column: "EquipmentId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_EquipmentSchedule_LocationId",
+                name: "IX_EquipmentSchedule_ScheduleDate",
                 table: "EquipmentSchedule",
-                column: "LocationId");
+                column: "ScheduleDate");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_EquipmentSchedule_StaffUserId",
+                table: "EquipmentSchedule",
+                column: "StaffUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_EquipmentStatusHistory_ChangedAt",
+                table: "EquipmentStatusHistory",
+                column: "ChangedAt");
 
             migrationBuilder.CreateIndex(
                 name: "IX_EquipmentStatusHistory_ChangedByUserId",
@@ -543,6 +656,11 @@ namespace cems_api.Migrations
                 column: "EquipmentId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Inspection_InspectedAt",
+                table: "Inspection",
+                column: "InspectedAt");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Inspection_InspectorUserId",
                 table: "Inspection",
                 column: "InspectorUserId");
@@ -555,7 +673,9 @@ namespace cems_api.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_MaintenanceAssignment_RequestId",
                 table: "MaintenanceAssignment",
-                column: "RequestId");
+                column: "RequestId",
+                unique: true,
+                filter: "[AssignmentStatus] = 'Active'");
 
             migrationBuilder.CreateIndex(
                 name: "IX_MaintenanceAssignment_StaffUserId",
@@ -563,14 +683,19 @@ namespace cems_api.Migrations
                 column: "StaffUserId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_MaintenanceLog_EquipmentId",
+                table: "MaintenanceLog",
+                column: "EquipmentId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_MaintenanceLog_RequestId",
                 table: "MaintenanceLog",
                 column: "RequestId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_MaintenanceLog_TechnicianId",
+                name: "IX_MaintenanceLog_TechnicianUserId",
                 table: "MaintenanceLog",
-                column: "TechnicianId");
+                column: "TechnicianUserId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_MaintenanceRequest_EquipmentId",
@@ -583,14 +708,35 @@ namespace cems_api.Migrations
                 column: "ReporterUserId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_MaintenanceRequest_RequestCode",
+                table: "MaintenanceRequest",
+                column: "RequestCode",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_MaintenanceRequest_RequestStatus",
+                table: "MaintenanceRequest",
+                column: "RequestStatus");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_MaintenanceRequest_SubmittedAt",
+                table: "MaintenanceRequest",
+                column: "SubmittedAt");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Notification_EquipmentId",
                 table: "Notification",
                 column: "EquipmentId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Notification_RecipientUserId",
+                name: "IX_Notification_RecipientRoleId",
                 table: "Notification",
-                column: "RecipientUserId");
+                column: "RecipientRoleId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Notification_RecipientUserId_IsRead",
+                table: "Notification",
+                columns: new[] { "RecipientUserId", "IsRead" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Notification_RequestId",
@@ -598,24 +744,45 @@ namespace cems_api.Migrations
                 column: "RequestId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_RetirementAssessment_AssessedByUserId",
+                table: "RetirementAssessment",
+                column: "AssessedByUserId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_RetirementAssessment_EquipmentId",
                 table: "RetirementAssessment",
                 column: "EquipmentId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_User_Email",
-                table: "User",
+                name: "IX_Role_RoleName",
+                table: "Role",
+                column: "RoleName",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Users_CreatedByUserId",
+                table: "Users",
+                column: "CreatedByUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Users_DepartmentId",
+                table: "Users",
+                column: "DepartmentId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Users_Email",
+                table: "Users",
                 column: "Email",
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_User_RoleId",
-                table: "User",
+                name: "IX_Users_RoleId",
+                table: "Users",
                 column: "RoleId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_User_Username",
-                table: "User",
+                name: "IX_Users_Username",
+                table: "Users",
                 column: "Username",
                 unique: true);
         }
@@ -624,10 +791,10 @@ namespace cems_api.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "AssetActivityLog");
+                name: "DepreciationRecord");
 
             migrationBuilder.DropTable(
-                name: "DepreciationRecord");
+                name: "EquipmentActivityLog");
 
             migrationBuilder.DropTable(
                 name: "EquipmentSchedule");
@@ -657,13 +824,13 @@ namespace cems_api.Migrations
                 name: "Equipment");
 
             migrationBuilder.DropTable(
-                name: "User");
-
-            migrationBuilder.DropTable(
-                name: "CampusLocation");
+                name: "Users");
 
             migrationBuilder.DropTable(
                 name: "EquipmentCategory");
+
+            migrationBuilder.DropTable(
+                name: "Department");
 
             migrationBuilder.DropTable(
                 name: "Role");

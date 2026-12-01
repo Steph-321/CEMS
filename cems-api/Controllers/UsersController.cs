@@ -19,7 +19,11 @@ namespace cems_api.Controllers
         [HttpPut("{id}")]
         public IActionResult Update(int id, [FromBody] Users user) => NoContent();
 
-        [HttpDelete("{id}")]
-        public IActionResult Delete(int id) => NoContent();
+        // Records are never deleted. Archive hides a record; restore brings it back.
+        [HttpPatch("{id}/archive")]
+        public IActionResult Archive(int id) => NoContent();
+
+        [HttpPatch("{id}/restore")]
+        public IActionResult Restore(int id) => NoContent();
     }
 }

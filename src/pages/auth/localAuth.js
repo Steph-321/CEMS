@@ -85,42 +85,6 @@ export function saveLocalAccount(account) {
   localStorage.setItem(usersStorageKey, JSON.stringify(updatedUsers))
 }
 
-export function deleteLocalAccount(accountId) {
-  if (!accountId) throw new Error('An account must be selected for deletion.')
-
-  const currentUserSaved = localStorage.getItem(currentUserStorageKey)
-  if (currentUserSaved && JSON.parse(currentUserSaved).id === accountId) {
-    throw new Error('You cannot delete the account currently in use.')
-  }
-
-  const saved = localStorage.getItem(usersStorageKey)
-  const storedUsers = saved ? JSON.parse(saved) : []
-  if (!Array.isArray(storedUsers)) {
-    throw new Error('Saved user accounts are not in the expected format.')
-  }
-  const deletedIds = getDeletedLocalAccountIds()
-  const nextDeletedIds = [...new Set([...deletedIds, accountId])]
-  const previousDeletedIds = localStorage.getItem(deletedUsersStorageKey)
-
-  localStorage.setItem(deletedUsersStorageKey, JSON.stringify(nextDeletedIds))
-  try {
-    localStorage.setItem(
-      usersStorageKey,
-      JSON.stringify(storedUsers.filter((account) => account.id !== accountId)),
-    )
-  } catch (saveError) {
-    try {
-      if (previousDeletedIds === null) localStorage.removeItem(deletedUsersStorageKey)
-      else localStorage.setItem(deletedUsersStorageKey, previousDeletedIds)
-    } catch (rollbackError) {
-      console.error('Unable to restore deleted-account state after a failed deletion.', rollbackError)
-    }
-    throw saveError
-  }
-
-  localStorage.removeItem(getAccountProfileStorageKey(accountId))
-}
-
 export async function verifyLocalPassword(account, password) {
   if (account.passwordHash === undefined && account.passwordSalt === undefined) return true
   if (typeof account.passwordHash !== 'string' || typeof account.passwordSalt !== 'string') {

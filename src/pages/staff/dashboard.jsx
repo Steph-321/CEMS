@@ -54,8 +54,8 @@ function Dashboard({ setPath }) {
   const viewReport = (ticketId) => navigate(`/staff/notifications/${ticketId}`)
 
   useEffect(() => {
-    const syncSchedules = (event) => {
-      setSchedules(Array.isArray(event.detail?.schedules) ? event.detail.schedules : readScheduleList())
+    const syncSchedules = () => {
+      setSchedules(readScheduleList()) // re-read so archived schedules stay hidden
     }
     const syncNotifications = (event) => {
       setScheduleNotifications(Array.isArray(event.detail?.notifications) ? event.detail.notifications : readScheduleNotifications())

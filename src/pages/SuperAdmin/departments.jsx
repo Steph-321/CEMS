@@ -22,7 +22,7 @@ function Departments({ setPath }) {
   const [mode, setMode] = useState('list') // 'list' | 'detail' | 'add' | 'edit'
   const [selectedId, setSelectedId] = useState(null)
   const [draft, setDraft] = useState(emptyDraft)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmArchive, setConfirmArchive] = useState(false)
   const [actionError, setActionError] = useState('')
 
   const selected = departments.find((d) => d.id === selectedId)
@@ -98,20 +98,22 @@ function Departments({ setPath }) {
     setMode('detail')
   }
 
-  const deleteDepartment = () => {
-    if (!selected) return
-    const next = departments.filter((d) => d.id !== selected.id)
+  // Records are never deleted: archiving only changes the status, and it can be restored.
+  const setArchived = (dept, archived) => {
+    const updated = archived
+      ? { ...dept, status: 'Archived', statusBeforeArchive: dept.status, archivedAt: new Date().toISOString() }
+      : { ...dept, status: dept.statusBeforeArchive || 'Active', archivedAt: null }
+    const next = departments.map((d) => (d.id === dept.id ? updated : d))
     try {
       saveDepartments(next)
     } catch {
-      setActionError('Could not delete the department. Please try again.')
-      setConfirmDelete(false)
+      setActionError(`Could not ${archived ? 'archive' : 'restore'} the department. Please try again.`)
+      setConfirmArchive(false)
       return
     }
     setDepartments(next)
-    setSelectedId(null)
-    setConfirmDelete(false)
-    setMode('list')
+    setActionError('')
+    setConfirmArchive(false)
   }
 
   const pageTitle = mode === 'list'
@@ -152,6 +154,11 @@ function Departments({ setPath }) {
               <strong>{departments.filter((d) => d.status === 'Inactive').length}</strong>
               <small>Deactivated units</small>
             </article>
+            <article>
+              <span>Archived</span>
+              <strong>{departments.filter((d) => d.status === 'Archived').length}</strong>
+              <small>Kept for records</small>
+            </article>
           </div>
 
           <section className="admin-panel departments-panel">
@@ -170,6 +177,7 @@ function Departments({ setPath }) {
                   <option>All Status</option>
                   <option>Active</option>
                   <option>Inactive</option>
+                  <option>Archived</option>
                 </select>
               </label>
               <button
@@ -220,20 +228,34 @@ function Departments({ setPath }) {
                       </td>
                       <td>
                         <div className="row-actions">
-                          <button
-                            className="icon-button"
-                            aria-label={`Edit ${dept.name}`}
-                            onClick={() => startEdit(dept)}
-                          >
-                            <EditIcon />
-                          </button>
-                          <button
-                            className="icon-button danger"
-                            aria-label={`Delete ${dept.name}`}
-                            onClick={() => { setSelectedId(dept.id); setConfirmDelete(true) }}
-                          >
-                            <DeleteIcon />
-                          </button>
+                          {dept.status === 'Archived' ? (
+                            <button
+                              className="icon-button"
+                              aria-label={`Restore ${dept.name}`}
+                              title="Restore"
+                              onClick={() => setArchived(dept, false)}
+                            >
+                              <RestoreIcon />
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                className="icon-button"
+                                aria-label={`Edit ${dept.name}`}
+                                onClick={() => startEdit(dept)}
+                              >
+                                <EditIcon />
+                              </button>
+                              <button
+                                className="icon-button danger"
+                                aria-label={`Archive ${dept.name}`}
+                                title="Archive"
+                                onClick={() => { setSelectedId(dept.id); setConfirmArchive(true) }}
+                              >
+                                <ArchiveIcon />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -261,7 +283,9 @@ function Departments({ setPath }) {
             </div>
             <div className="header-actions" style={{ gap: '0.5rem', display: 'flex' }}>
               <button className="secondary-action" onClick={goBack}>← Back</button>
-              <button className="primary-action" onClick={() => startEdit(selected)}>Edit</button>
+              {selected.status !== 'Archived' && (
+                <button className="primary-action" onClick={() => startEdit(selected)}>Edit</button>
+              )}
             </div>
           </div>
           <div className="detail-pairs">
@@ -279,13 +303,17 @@ function Departments({ setPath }) {
               </strong>
             </div>
           </div>
+          {actionError && <p className="login-error" role="alert">{actionError}</p>}
           <div className="action-row">
-            <button
-              className="secondary-action"
-              onClick={() => { setConfirmDelete(true) }}
-            >
-              Delete Department
-            </button>
+            {selected.status === 'Archived' ? (
+              <button className="secondary-action" onClick={() => setArchived(selected, false)}>
+                Restore Department
+              </button>
+            ) : (
+              <button className="secondary-action" onClick={() => setConfirmArchive(true)}>
+                Archive Department
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -390,9 +418,9 @@ function Departments({ setPath }) {
         </section>
       )}
 
-      {/* ── CONFIRM DELETE ────────────────────────────────────── */}
-      {confirmDelete && selected && (
-        <div className="modal-scrim" role="presentation" onMouseDown={() => setConfirmDelete(false)}>
+      {/* ── CONFIRM ARCHIVE ───────────────────────────────────── */}
+      {confirmArchive && selected && (
+        <div className="modal-scrim" role="presentation" onMouseDown={() => setConfirmArchive(false)}>
           <section
             className="admin-dialog"
             role="dialog"
@@ -401,20 +429,19 @@ function Departments({ setPath }) {
           >
             <div className="dialog-heading">
               <div>
-                <h2>Delete {selected.name}?</h2>
+                <h2>Archive {selected.name}?</h2>
                 <p>Departments / {selected.code}</p>
               </div>
-              <button className="dialog-close" onClick={() => setConfirmDelete(false)}>×</button>
+              <button className="dialog-close" onClick={() => setConfirmArchive(false)}>×</button>
             </div>
-            <div className="info-callout danger-callout">
-              This will permanently remove the department record. Users currently assigned to this
-              department will not be deleted, but their department assignment will no longer match a
-              registered department.
+            <div className="info-callout">
+              The department will be marked as Archived and kept for records. Nothing is deleted:
+              its users and equipment history stay intact, and you can restore it at any time.
             </div>
             {actionError && <p className="login-error" role="alert">{actionError}</p>}
             <div className="form-actions">
-              <button className="secondary-action" onClick={() => setConfirmDelete(false)}>Cancel</button>
-              <button className="primary-action" onClick={deleteDepartment}>Delete Department</button>
+              <button className="secondary-action" onClick={() => setConfirmArchive(false)}>Cancel</button>
+              <button className="primary-action" onClick={() => setArchived(selected, true)}>Archive Department</button>
             </div>
           </section>
         </div>
@@ -433,10 +460,18 @@ function EditIcon() {
   )
 }
 
-function DeleteIcon() {
+function ArchiveIcon() {
   return (
     <svg className="row-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 9h5.8l.6-9M6.5 7v4M9.5 7v4" />
+      <path d="M2.5 3h11v3h-11zM3.5 6v7h9V6M6.5 8.5h3" />
+    </svg>
+  )
+}
+
+function RestoreIcon() {
+  return (
+    <svg className="row-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5" />
     </svg>
   )
 }

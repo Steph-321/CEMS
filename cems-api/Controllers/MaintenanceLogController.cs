@@ -18,8 +18,5 @@ namespace cems_api.Controllers
 
         [HttpPut("{id}")]
         public IActionResult Update(string id, [FromBody] MaintenanceLog log) => NoContent();
-
-        [HttpDelete("{id}")]
-        public IActionResult Delete(string id) => NoContent();
     }
 }

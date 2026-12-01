@@ -129,7 +129,7 @@ namespace cems_api.Controllers
             if (req.DepartmentId.HasValue)
             {
                 var deptExists = await _db.Departments
-                    .AnyAsync(d => d.DepartmentId == req.DepartmentId && d.IsActive);
+                    .AnyAsync(d => d.DepartmentId == req.DepartmentId && d.IsActive && !d.IsArchived);
                 if (!deptExists)
                     return BadRequest(new { message = "Department not found or is inactive." });
             }
@@ -170,6 +170,7 @@ namespace cems_api.Controllers
                 AccountStatus   = "Active",
                 CreatedAt       = DateTime.UtcNow,
                 CreatedByUserId = createdByUserId,
+                MustChangePassword = createdByUserId != null,
             };
 
             _db.Users.Add(user);
