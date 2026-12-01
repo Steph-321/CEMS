@@ -1906,92 +1906,6 @@
   background: #ffe4e6;
 }
 
-.staff-quick-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 11px;
-  margin: 15px 0;
-}
-
-.staff-quick-action {
-  min-width: 0;
-  min-height: 74px;
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 12px;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid #e2e8f0;
-  border-radius: 13px;
-  background: #fff;
-  padding: 12px;
-  color: #34445a;
-  text-align: left;
-  box-shadow: 0 5px 16px rgba(38, 54, 77, .035);
-  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
-}
-
-.staff-quick-action:hover {
-  transform: translateY(-2px);
-  border-color: #cbd5e1;
-  box-shadow: 0 10px 24px rgba(38, 54, 77, .08);
-}
-
-.staff-quick-action-icon {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #dbeafe;
-  border-radius: 11px;
-  background: #eff6ff;
-  color: #2563eb;
-}
-
-.staff-quick-action.schedule .staff-quick-action-icon {
-  border-color: #fecdd3;
-  background: #fff1f2;
-  color: #e11d48;
-}
-
-.staff-quick-action.report .staff-quick-action-icon {
-  border-color: #fde68a;
-  background: #fffbeb;
-  color: #b45309;
-}
-
-.staff-quick-action-icon svg {
-  width: 18px;
-  height: 18px;
-}
-
-.staff-quick-action > span:nth-child(2) {
-  min-width: 0;
-  display: grid;
-  gap: 4px;
-}
-
-.staff-quick-action strong,
-.staff-quick-action small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.staff-quick-action strong {
-  color: #334155;
-  font-size: 10px;
-}
-
-.staff-quick-action small {
-  color: #94a3b8;
-  font-size: 8px;
-}
-
-.staff-quick-action > b {
-  color: #94a3b8;
-  font-size: 14px;
-}
-
 .staff-dashboard-health,
 .staff-dashboard-activity {
   position: relative;
@@ -6960,15 +6874,6 @@
   .staff-portal-label { display: inline; }
   .staff-bottom-nav { padding-right: 7px; padding-left: 7px; padding-bottom: max(9px, env(safe-area-inset-bottom)); }
 
-  .staff-quick-actions {
-    grid-auto-columns: minmax(190px, 1fr);
-    grid-auto-flow: column;
-    grid-template-columns: none;
-    overflow-x: auto;
-    padding: 2px 1px 7px;
-    scrollbar-width: thin;
-  }
-
   .staff-health-breakdown {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -7180,7 +7085,7 @@
 
   .staff-report-metrics {
     gap: 16px;
-    margin-top: 20px;
+    margin-top: 16px;
   }
 
   .staff-report-metric {
@@ -7266,6 +7171,51 @@
 
   .staff-health-breakdown {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .staff-dashboard-header {
+    gap: 8px;
+  }
+
+  .staff-dashboard-header .staff-header-brand {
+    min-width: 0;
+    display: flex;
+    flex: 0 1 auto;
+    gap: 8px;
+  }
+
+  .staff-dashboard-header .staff-header-brand img {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    object-fit: contain;
+    border-radius: 50%;
+    background: #fff;
+    padding: 1px;
+  }
+
+  .staff-dashboard-header .staff-header-brand span {
+    min-width: 0;
+    font-size: 9px;
+    line-height: 1.15;
+  }
+
+  .staff-dashboard-header .staff-header-actions {
+    flex: 0 0 auto;
+    gap: 8px;
+  }
+
+  .staff-dashboard-header .staff-portal-label {
+    font-size: 8px;
+    white-space: nowrap;
+  }
+
+  .staff-dashboard-header .staff-notification-button {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
   }
 }
 

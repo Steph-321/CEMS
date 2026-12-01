@@ -79,11 +79,6 @@ function Dashboard({ setPath }) {
     navigate('/staff/calendar')
   }
 
-  const openReportForm = () => {
-    sessionStorage.setItem('cems-scan-open-report', 'true')
-    navigate('/staff/scan')
-  }
-
   const openInventoryHealth = (filter) => {
     sessionStorage.setItem(inventoryHealthFilterStorageKey, filter)
     navigate('/staff/inventory')
@@ -188,24 +183,6 @@ function Dashboard({ setPath }) {
           <span><small>TODAY</small><time dateTime={todayDateTime}>{todayLabel}</time></span>
         </div>
         <span className="staff-welcome-orb" aria-hidden="true" />
-      </section>
-
-      <section className="staff-quick-actions" aria-label="Quick actions">
-        <button type="button" className="staff-quick-action scan" onClick={() => navigate('/staff/scan')}>
-          <span className="staff-quick-action-icon"><StaffIcon name="scan" /></span>
-          <span><strong>Scan Equipment QR</strong><small>Find an asset instantly</small></span>
-          <b aria-hidden="true">→</b>
-        </button>
-        <button type="button" className="staff-quick-action schedule" onClick={scheduleInspection}>
-          <span className="staff-quick-action-icon"><StaffIcon name="calendar" /></span>
-          <span><strong>Schedule Lab Inspection</strong><small>Plan a manual or quarterly check</small></span>
-          <b aria-hidden="true">→</b>
-        </button>
-        <button type="button" className="staff-quick-action report" onClick={openReportForm}>
-          <span className="staff-quick-action-icon"><StaffIcon name="inventory" /></span>
-          <span><strong>Report Equipment Issue</strong><small>Log a repair or fault</small></span>
-          <b aria-hidden="true">→</b>
-        </button>
       </section>
 
       <section className="staff-report-metrics" aria-label="Report overview">

@@ -151,6 +151,10 @@ function StaffLayout({ setPath, activePath, children, onContentScroll, floatingA
     <div className="staff-dashboard-stage">
       <div className="staff-dashboard">
         <header className="staff-dashboard-header">
+          <div className="staff-brand staff-header-brand">
+            <img src={seal} alt="CTU emblem" />
+            <span>Campus Equipment<strong>Management System</strong></span>
+          </div>
           <div className="staff-header-actions">
             <span className="staff-portal-label">STAFF PORTAL</span>
             <button
