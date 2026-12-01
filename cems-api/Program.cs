@@ -51,7 +51,10 @@ builder.Services.AddAuthorization();
 
 // ── Services ──────────────────────────────────────────────
 builder.Services.AddScoped<TokenService>();
-builder.Services.AddControllers();
+// All DateTimes are stored in UTC. SQL Server hands them back without a time zone, so mark them
+// as UTC when sending JSON ("...Z"); the browser then shows them in the user's local time.
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 

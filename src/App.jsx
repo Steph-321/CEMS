@@ -40,23 +40,17 @@ import StaffRepair from './pages/staff/staffRepair.jsx'
 import { getCurrentUser } from './pages/auth/localAuth.js'
 import './App.css'
 
-function isAdminLoggedIn() {
+/** True when a database-backed session exists for the given role (see getCurrentUser). */
+function isLoggedInAs(role) {
   try {
-    const user = getCurrentUser()
-    return user !== null && user.role === 'Administrator'
+    return getCurrentUser()?.role === role
   } catch {
     return false
   }
 }
 
-function isSuperAdminLoggedIn() {
-  try {
-    const user = getCurrentUser()
-    return user !== null && user.role === 'SuperAdmin'
-  } catch {
-    return false
-  }
-}
+// Each area of the app and the only role allowed into it.
+const protectedAreas = [['/admin/', 'Administrator'], ['/superadmin/', 'SuperAdmin'], ['/staff', 'Staff']]
 
 function App() {
   const [path, setPath] = useState(window.location.pathname)
@@ -76,19 +70,11 @@ function App() {
   if (path === '/admin' || path === '/login') return <Login setPath={setPath} />
   if (path === '/superadmin') return <Login setPath={setPath} />
 
-  // Admin route guard — any /admin/* requires an active admin session
-  if (path.startsWith('/admin/')) {
-    if (!isAdminLoggedIn()) {
-      navigate('/login')
-      return null
-    }
-  }
-
-  if (path.startsWith('/superadmin/')) {
-    if (!isSuperAdminLoggedIn()) {
-      navigate('/login')
-      return null
-    }
+  // Route guard: every page outside the login page needs a valid database session for its role.
+  const area = protectedAreas.find(([prefix]) => path.startsWith(prefix))
+  if (area && !isLoggedInAs(area[1])) {
+    navigate('/login')
+    return null
   }
 
   if (path === '/admin/dashboard') return <AdminDashboard setPath={setPath} />

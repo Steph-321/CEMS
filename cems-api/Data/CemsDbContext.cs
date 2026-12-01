@@ -18,6 +18,7 @@ namespace cems_api.Data
         public DbSet<MaintenanceRequest>     MaintenanceRequests      { get; set; }
         public DbSet<MaintenanceAssignment>  MaintenanceAssignments   { get; set; }
         public DbSet<MaintenanceLog>         MaintenanceLogs          { get; set; }
+        public DbSet<MaintenanceRequestHistory> MaintenanceRequestHistories { get; set; }
         public DbSet<Inspection>             Inspections              { get; set; }
         public DbSet<EquipmentSchedule>      EquipmentSchedules       { get; set; }
         public DbSet<Notification>           Notifications            { get; set; }
@@ -116,7 +117,7 @@ namespace cems_api.Data
                  .OnDelete(DeleteBehavior.Restrict);
 
                 // Self-referencing CreatedByUserId. SQL Server forbids SET NULL on self-references.
-                e.HasOne<Users>()
+                e.HasOne(u => u.CreatedBy)
                  .WithMany()
                  .HasForeignKey(u => u.CreatedByUserId)
                  .OnDelete(DeleteBehavior.NoAction);
@@ -162,6 +163,7 @@ namespace cems_api.Data
                 e.Property(eq => eq.AvailabilityStatus).IsRequired().HasMaxLength(40).HasDefaultValue("Available");
                 e.Property(eq => eq.ResidualValue).HasColumnType("decimal(12,2)");
                 e.Property(eq => eq.WarrantyCoverage).HasMaxLength(60);
+                e.Property(eq => eq.DeliveryReference).HasMaxLength(60);
                 e.Property(eq => eq.IsArchived).IsRequired().HasDefaultValue(false);
                 e.Property(eq => eq.CreatedAt).IsRequired();
 
@@ -172,6 +174,7 @@ namespace cems_api.Data
                 e.HasIndex(eq => eq.DepartmentId);
                 e.HasIndex(eq => eq.AvailabilityStatus);
                 e.HasIndex(eq => eq.IsArchived);
+                e.HasIndex(eq => eq.DeliveryReference);
 
                 e.HasOne(eq => eq.Department)
                  .WithMany()
@@ -248,7 +251,7 @@ namespace cems_api.Data
                     t.HasCheckConstraint("CK_MaintenanceRequest_Severity",
                         "[Severity] IN ('Low','Medium','High','Critical')");
                     t.HasCheckConstraint("CK_MaintenanceRequest_RequestStatus",
-                        "[RequestStatus] IN ('Unassigned','Assigned','In Progress','Completed','Unserviceable','Cancelled')");
+                        "[RequestStatus] IN ('Unassigned','Assigned','In Progress','For Review','Completed','Unserviceable','Cancelled')");
                 });
 
                 e.HasKey(r => r.RequestId);
@@ -266,7 +269,7 @@ namespace cems_api.Data
                 e.HasIndex(r => r.RequestStatus);
                 e.HasIndex(r => r.SubmittedAt);
 
-                e.HasOne<Equipment>()
+                e.HasOne(r => r.Equipment)
                  .WithMany()
                  .HasForeignKey(r => r.EquipmentId)
                  .OnDelete(DeleteBehavior.Restrict);
@@ -345,6 +348,32 @@ namespace cems_api.Data
                  .WithMany()
                  .HasForeignKey(l => l.TechnicianUserId)
                  .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // ════════════════════════════════════════════════════
+            // 10b. MAINTENANCE REQUEST HISTORY (status timeline)
+            // ════════════════════════════════════════════════════
+            modelBuilder.Entity<MaintenanceRequestHistory>(e =>
+            {
+                e.ToTable("MaintenanceRequestHistory");
+                e.HasKey(h => h.HistoryId);
+                e.Property(h => h.FromStatus).HasMaxLength(30);
+                e.Property(h => h.ToStatus).IsRequired().HasMaxLength(30);
+                e.Property(h => h.Note).HasMaxLength(500);
+                e.Property(h => h.ChangedAt).IsRequired();
+
+                e.HasIndex(h => h.RequestId);
+
+                // NoAction on both: rows are never deleted, and SQL Server rejects multiple cascade paths.
+                e.HasOne<MaintenanceRequest>()
+                 .WithMany()
+                 .HasForeignKey(h => h.RequestId)
+                 .OnDelete(DeleteBehavior.NoAction);
+
+                e.HasOne<Users>()
+                 .WithMany()
+                 .HasForeignKey(h => h.ChangedByUserId)
+                 .OnDelete(DeleteBehavior.NoAction);
             });
 
             // ════════════════════════════════════════════════════
@@ -546,6 +575,16 @@ namespace cems_api.Data
                 new Department { DepartmentId = 2, Code = "COED", Name = "College of Education",                           IsActive = true, CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
                 new Department { DepartmentId = 3, Code = "CAS",  Name = "College of Arts and Sciences",                   IsActive = true, CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
                 new Department { DepartmentId = 4, Code = "CHMT", Name = "College of Hospitality Management and Tourism",  IsActive = true, CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) }
+            );
+
+            // Equipment categories — equipment cannot be registered without one
+            modelBuilder.Entity<EquipmentCategory>().HasData(
+                new EquipmentCategory { CategoryId = 1, CategoryName = "Computer Equipment",     Description = "Desktops, laptops, and monitors." },
+                new EquipmentCategory { CategoryId = 2, CategoryName = "Computer Accessories",   Description = "Keyboards, mice, and other peripherals." },
+                new EquipmentCategory { CategoryId = 3, CategoryName = "Networking Equipment",   Description = "Routers, switches, and network tools." },
+                new EquipmentCategory { CategoryId = 4, CategoryName = "Presentation Equipment", Description = "Projectors, screens, and speakers." },
+                new EquipmentCategory { CategoryId = 5, CategoryName = "Printing Equipment",     Description = "Printers and scanners." },
+                new EquipmentCategory { CategoryId = 6, CategoryName = "Storage Device",         Description = "External drives and flash drives." }
             );
         }
     }

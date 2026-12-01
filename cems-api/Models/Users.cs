@@ -38,5 +38,7 @@ namespace cems_api.Models
         // ── Navigation properties ────────────────────────────
         public Role? Role { get; set; }
         public Department? Department { get; set; }
+        /// <summary>The account that created this one (null for init-admin accounts).</summary>
+        public Users? CreatedBy { get; set; }
     }
 }

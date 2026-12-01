@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import seal from '../../assets/campus-seal.png'
-import { findLocalDemoAccount, saveCurrentUser, verifyLocalPassword } from './localAuth.js'
+import { signInWithApi } from './localAuth.js'
+
+function homePathFor(role) {
+  return role === 'Staff' ? '/staff/dashboard' : role === 'SuperAdmin' ? '/superadmin/dashboard' : '/admin/dashboard'
+}
 
 function Login({ setPath }) {
   const [error, setError] = useState('')
@@ -14,53 +18,22 @@ function Login({ setPath }) {
   const submit = async (event) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    let account
+    const identifier = String(form.get('username'))
+    const password = String(form.get('password'))
+
+    if (!identifier.trim() || !password) {
+      setError('Enter your username or email and your password.')
+      return
+    }
+
+    // Accounts are checked only against the database, through the API.
     try {
-      account = findLocalDemoAccount(String(form.get('username')))
-    } catch (loadError) {
-      console.error('Unable to read local demo accounts.', loadError)
-      setError('Could not load user accounts. Please check the saved account data.')
-      return
+      const user = await signInWithApi(identifier, password)
+      navigate(homePathFor(user.role))
+    } catch (apiError) {
+      // The API already uses one message for unknown users and wrong passwords.
+      setError(apiError.message || 'Could not sign in. Please try again.')
     }
-
-    if (!account) {
-      setError('No account matches that username or email.')
-      return
-    }
-    try {
-      const passwordIsValid = await verifyLocalPassword(account, String(form.get('password')))
-      if (!passwordIsValid) {
-        setError('Incorrect password.')
-        return
-      }
-    } catch (passwordError) {
-      console.error('Unable to verify the account password.', passwordError)
-      setError('Could not verify the password. Please try again.')
-      return
-    }
-
-    if (account.status !== 'Active') {
-      setError('This account is deactivated. Contact an administrator.')
-      return
-    }
-    if (!['Administrator', 'SuperAdmin', 'Staff'].includes(account.role)) {
-      setError('This account has an unsupported role.')
-      return
-    }
-
-    try {
-      saveCurrentUser(account)
-    } catch (saveError) {
-      console.error('Unable to save the local demo login session.', saveError)
-      setError('Could not save your login session. Please try again.')
-      return
-    }
-
-    navigate(account.role === 'Staff'
-      ? '/staff/dashboard'
-      : account.role === 'SuperAdmin'
-        ? '/superadmin/dashboard'
-        : '/admin/dashboard')
   }
 
   return (
@@ -74,7 +47,6 @@ function Login({ setPath }) {
 
           <div className="auth-left-content">
             <img src={seal} alt="Campus seal" className="auth-seal" />
-            <span className="auth-eyebrow">COTE — BSIT DEPARTMENT</span>
             <h1 className="auth-headline">Campus Equipment<br />Management System</h1>
             <p className="auth-desc">
               A centralized platform for managing campus assets, maintenance requests, equipment schedules, and system users.
@@ -161,13 +133,6 @@ function Login({ setPath }) {
                 </svg>
               </button>
             </form>
-
-            <p className="auth-hint">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" />
-              </svg>
-              Demo: Admin <strong>@admin</strong> · SuperAdmin <strong>@super</strong> · any password
-            </p>
           </div>
         </div>
       </div>

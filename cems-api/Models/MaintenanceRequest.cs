@@ -14,12 +14,15 @@ namespace cems_api.Models
         public string Severity { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public string? AttachmentUrl { get; set; }
-        /// <summary>Unassigned, Assigned, In Progress, Completed, Unserviceable, Cancelled</summary>
+        /// <summary>Unassigned → Assigned → In Progress → For Review → Completed / Unserviceable; or Cancelled.</summary>
         public string RequestStatus { get; set; } = "Unassigned";
         public DateTime SubmittedAt { get; set; } = DateTime.UtcNow;
         /// <summary>Populated when a terminal status is reached.</summary>
         public DateTime? ClosedAt { get; set; }
         /// <summary>Administrator reviewer notes.</summary>
         public string? AdminNotes { get; set; }
+
+        // ── Navigation properties ────────────────────────────
+        public Equipment? Equipment { get; set; }
     }
 }

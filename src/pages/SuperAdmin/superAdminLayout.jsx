@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import seal from '../../assets/campus-seal.png'
-import { getAccountProfileStorageKey, getCurrentUser, saveCurrentUser, clearCurrentUser } from '../auth/localAuth.js'
+import { getAccountProfileStorageKey, getCurrentUser, clearCurrentUser, updateMyProfile } from '../auth/localAuth.js'
 import { focusScheduleStorageKey } from '../staff/scheduler/scheduleNotifications.js'
 import { useScheduleNotificationFeed } from '../staff/scheduler/useScheduleNotificationFeed.js'
 import { initialNotifications } from './adminData.jsx'
@@ -65,7 +65,13 @@ function SidebarIcon({ name }) {
   return <svg className="admin-nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{iconPaths[name]}</svg>
 }
 
-function SuperAdminLayout({ setPath, active, title, children }) {
+/**
+ * Page shell. The header is the only place a page's title appears.
+ * - subtitle: one short line under the title
+ * - actions: the page's main buttons, shown once at the top right of the content
+ * - onBack: shows a Back button for sub-pages (detail, edit, add)
+ */
+function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, children }) {
   const [profileOpen, setProfileOpen] = useState(false)
   const [profileState, setProfileState] = useState(readProfile)
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false)
@@ -149,7 +155,7 @@ function SuperAdminLayout({ setPath, active, title, children }) {
     navigate('/superadmin')
   }
 
-  const saveProfile = (event) => {
+  const saveProfile = async (event) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const updatedProfile = {
@@ -166,17 +172,15 @@ function SuperAdminLayout({ setPath, active, title, children }) {
     }
 
     try {
-      const currentUser = getCurrentUser()
-      localStorage.setItem(
-        currentUser ? getAccountProfileStorageKey(currentUser.id) : profileStorageKey,
-        JSON.stringify(updatedProfile),
-      )
-      if (currentUser) saveCurrentUser({ ...currentUser, ...updatedProfile })
-      setProfileState({ profile: updatedProfile, error: '' })
+      // Name and email are saved to the database; the username is changed only from User Management.
+      const savedUser = await updateMyProfile(updatedProfile)
+      const savedProfile = { ...updatedProfile, name: savedUser.name, email: savedUser.email }
+      localStorage.setItem(getAccountProfileStorageKey(savedUser.id), JSON.stringify(savedProfile))
+      setProfileState({ profile: savedProfile, error: '' })
       setProfileSaved(true)
     } catch (error) {
       console.error('Unable to save SuperAdmin profile.', error)
-      setProfileState((current) => ({ ...current, error: 'Could not save your profile. Please try again.' }))
+      setProfileState((current) => ({ ...current, error: error.message || 'Could not save your profile. Please try again.' }))
       setProfileSaved(false)
     }
   }
@@ -208,9 +212,22 @@ function SuperAdminLayout({ setPath, active, title, children }) {
 
       <main className="admin-main">
         <header className="admin-header">
-          <div>
-            <span className="breadcrumb">CEMS / {profileOpen ? 'My Profile' : title}</span>
-            <h1>{profileOpen ? 'My Profile' : title}</h1>
+          <div className="admin-header-title">
+            {(profileOpen || onBack) && (
+              <button
+                type="button"
+                className="header-back"
+                onClick={profileOpen ? () => { setProfileOpen(false); setProfileSaved(false) } : onBack}
+                aria-label={profileOpen ? `Back to ${title}` : 'Back'}
+                title="Back"
+              >←</button>
+            )}
+            <div>
+              <h1>{profileOpen ? 'My Profile' : title}</h1>
+              {(profileOpen || subtitle) && (
+                <p className="admin-header-subtitle">{profileOpen ? 'View and update your account information.' : subtitle}</p>
+              )}
+            </div>
           </div>
           <div className="header-actions">
             <button
@@ -234,10 +251,6 @@ function SuperAdminLayout({ setPath, active, title, children }) {
         <div className="admin-content">
           {profileOpen ? (
             <section className="profile-view">
-              <div className="page-toolbar">
-                <div><h2>{profile.role} Profile</h2><p>View and update your account information.</p></div>
-                <button className="secondary-action" onClick={() => { setProfileOpen(false); setProfileSaved(false) }}>← Back to {title}</button>
-              </div>
               <div className="profile-layout">
                 <section className="admin-panel profile-summary">
                   <div className="profile-large-avatar">{initials}</div>
@@ -256,7 +269,7 @@ function SuperAdminLayout({ setPath, active, title, children }) {
                   <form className="admin-form" onSubmit={saveProfile}>
                     <div className="admin-form-grid">
                       <label>Full Name *<input name="name" defaultValue={profile.name} required /></label>
-                      <label>Username *<input name="username" defaultValue={profile.username} required /></label>
+                      <label>Username *<input name="username" defaultValue={profile.username} readOnly title="Ask an administrator to change your username" /></label>
                       <label className="form-span-2">Email Address *<input name="email" type="email" defaultValue={profile.email} required /></label>
                       <label>Role<input value={profile.role} readOnly /></label>
                       <label>Account Status<input value={profile.status} readOnly /></label>
@@ -266,7 +279,7 @@ function SuperAdminLayout({ setPath, active, title, children }) {
                 </section>
               </div>
             </section>
-          ) : <div className="superadmin-page-transition">{children}</div>}
+          ) : <div className="superadmin-page-transition">{actions && <div className="page-actions">{actions}</div>}{children}</div>}
         </div>
       </main>
       {notificationCenterOpen && (

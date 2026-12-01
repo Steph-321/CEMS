@@ -203,6 +203,10 @@ namespace cems_api.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("DeliveryReference")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<int>("DepartmentId")
                         .HasColumnType("int");
 
@@ -256,6 +260,8 @@ namespace cems_api.Migrations
                     b.HasIndex("AvailabilityStatus");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("DeliveryReference");
 
                     b.HasIndex("DepartmentId");
 
@@ -341,6 +347,50 @@ namespace cems_api.Migrations
                         .IsUnique();
 
                     b.ToTable("EquipmentCategory", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            CategoryId = 1,
+                            CategoryName = "Computer Equipment",
+                            Description = "Desktops, laptops, and monitors.",
+                            IsArchived = false
+                        },
+                        new
+                        {
+                            CategoryId = 2,
+                            CategoryName = "Computer Accessories",
+                            Description = "Keyboards, mice, and other peripherals.",
+                            IsArchived = false
+                        },
+                        new
+                        {
+                            CategoryId = 3,
+                            CategoryName = "Networking Equipment",
+                            Description = "Routers, switches, and network tools.",
+                            IsArchived = false
+                        },
+                        new
+                        {
+                            CategoryId = 4,
+                            CategoryName = "Presentation Equipment",
+                            Description = "Projectors, screens, and speakers.",
+                            IsArchived = false
+                        },
+                        new
+                        {
+                            CategoryId = 5,
+                            CategoryName = "Printing Equipment",
+                            Description = "Printers and scanners.",
+                            IsArchived = false
+                        },
+                        new
+                        {
+                            CategoryId = 6,
+                            CategoryName = "Storage Device",
+                            Description = "External drives and flash drives.",
+                            IsArchived = false
+                        });
                 });
 
             modelBuilder.Entity("cems_api.Models.EquipmentSchedule", b =>
@@ -728,10 +778,49 @@ namespace cems_api.Migrations
                         {
                             t.HasCheckConstraint("CK_MaintenanceRequest_IssueCategory", "[IssueCategory] IN ('Hardware Failure','Damage','Software Issue','Preventive Maintenance','Other')");
 
-                            t.HasCheckConstraint("CK_MaintenanceRequest_RequestStatus", "[RequestStatus] IN ('Unassigned','Assigned','In Progress','Completed','Unserviceable','Cancelled')");
+                            t.HasCheckConstraint("CK_MaintenanceRequest_RequestStatus", "[RequestStatus] IN ('Unassigned','Assigned','In Progress','For Review','Completed','Unserviceable','Cancelled')");
 
                             t.HasCheckConstraint("CK_MaintenanceRequest_Severity", "[Severity] IN ('Low','Medium','High','Critical')");
                         });
+                });
+
+            modelBuilder.Entity("cems_api.Models.MaintenanceRequestHistory", b =>
+                {
+                    b.Property<int>("HistoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("HistoryId"));
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ChangedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("HistoryId");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.HasIndex("RequestId");
+
+                    b.ToTable("MaintenanceRequestHistory", (string)null);
                 });
 
             modelBuilder.Entity("cems_api.Models.Notification", b =>
@@ -1105,7 +1194,7 @@ namespace cems_api.Migrations
 
             modelBuilder.Entity("cems_api.Models.MaintenanceRequest", b =>
                 {
-                    b.HasOne("cems_api.Models.Equipment", null)
+                    b.HasOne("cems_api.Models.Equipment", "Equipment")
                         .WithMany()
                         .HasForeignKey("EquipmentId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1115,6 +1204,22 @@ namespace cems_api.Migrations
                         .WithMany()
                         .HasForeignKey("ReporterUserId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Equipment");
+                });
+
+            modelBuilder.Entity("cems_api.Models.MaintenanceRequestHistory", b =>
+                {
+                    b.HasOne("cems_api.Models.Users", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("cems_api.Models.MaintenanceRequest", null)
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("cems_api.Models.Notification", b =>
@@ -1156,7 +1261,7 @@ namespace cems_api.Migrations
 
             modelBuilder.Entity("cems_api.Models.Users", b =>
                 {
-                    b.HasOne("cems_api.Models.Users", null)
+                    b.HasOne("cems_api.Models.Users", "CreatedBy")
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.NoAction);
@@ -1171,6 +1276,8 @@ namespace cems_api.Migrations
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("CreatedBy");
 
                     b.Navigation("Department");
 

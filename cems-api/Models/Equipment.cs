@@ -25,6 +25,8 @@ namespace cems_api.Models
         /// <summary>Salvage value at end of useful life. Required for depreciation.</summary>
         public decimal? ResidualValue { get; set; }
         public string? WarrantyCoverage { get; set; }
+        /// <summary>Delivery receipt / PO number. Groups units received in the same bulk delivery.</summary>
+        public string? DeliveryReference { get; set; }
         /// <summary>Warranty status (Active/Expired) is computed from this date, not stored.</summary>
         public DateOnly? WarrantyExpiry { get; set; }
         /// <summary>Archived instead of deleted. Records are never deleted (see CemsDbContext.SaveChanges).</summary>

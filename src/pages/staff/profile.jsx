@@ -3,9 +3,9 @@ import StaffLayout from './StaffLayout.jsx'
 import {
   clearCurrentUser,
   getCurrentUser,
-  updateLocalAccountPassword,
-  updateLocalAccountProfile,
+  updateMyProfile,
 } from '../auth/localAuth.js'
+import { apiFetch } from '../../api/client.js'
 
 const initialPasswordForm = {
   current: '',
@@ -64,14 +64,15 @@ function Profile({ setPath }) {
 
     setSavingPassword(true)
     try {
-      await updateLocalAccountPassword(currentUser?.id, passwordForm.current, passwordForm.next)
+      await apiFetch('/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword: passwordForm.current, newPassword: passwordForm.next },
+      })
       setPasswordForm(initialPasswordForm)
       setModal('password-updated')
     } catch (error) {
       console.error('Unable to update the staff password.', error)
-      setPasswordError(error.message === 'The current password is incorrect.'
-        ? error.message
-        : 'Could not update your password. Please try again.')
+      setPasswordError(error.message || 'Could not update your password. Please try again.')
     } finally {
       setSavingPassword(false)
     }
@@ -107,9 +108,9 @@ function Profile({ setPath }) {
     setModal('save-profile')
   }
 
-  const saveProfileChanges = () => {
+  const saveProfileChanges = async () => {
     try {
-      const updatedUser = updateLocalAccountProfile(currentUser?.id, profileForm)
+      const updatedUser = await updateMyProfile(profileForm)
       setCurrentUser(updatedUser)
       setProfileForm({ name: updatedUser.name, email: updatedUser.email })
       setEditingProfile(false)
@@ -118,9 +119,7 @@ function Profile({ setPath }) {
     } catch (error) {
       console.error('Unable to save the staff profile.', error)
       setModal('')
-      setProfileError(error.message === 'Name and email are required.'
-        ? error.message
-        : 'Could not save your profile. Please try again.')
+      setProfileError(error.message || 'Could not save your profile. Please try again.')
     }
   }
 
