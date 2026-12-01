@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react'
 import AdminLayout from './adminLayout.jsx'
 import { initialNotifications } from './adminData.jsx'
+import { focusScheduleStorageKey } from '../staff/scheduler/scheduleNotifications.js'
+import { useScheduleNotificationFeed } from '../staff/scheduler/useScheduleNotificationFeed.js'
 
 function Notifications({ setPath }) {
-  const [notifications, setNotifications] = useState(initialNotifications)
+  const [systemNotifications, setSystemNotifications] = useState(initialNotifications)
+  const { notifications: scheduleNotifications, markRead, markAllRead: markAllScheduleRead } = useScheduleNotificationFeed('admin')
+  const notifications = useMemo(() => [...scheduleNotifications, ...systemNotifications], [scheduleNotifications, systemNotifications])
   const [filter, setFilter] = useState('All')
   const [selectedId, setSelectedId] = useState(null)
   const selected = notifications.find((item) => item.id === selectedId)
@@ -11,11 +15,20 @@ function Notifications({ setPath }) {
 
   const open = (item) => {
     setSelectedId(item.id)
-    setNotifications((current) => current.map((notice) => notice.id === item.id ? { ...notice, read: true } : notice))
+    if (item.scheduleId) markRead(item.id)
+    else setSystemNotifications((current) => current.map((notice) => notice.id === item.id ? { ...notice, read: true } : notice))
   }
 
-  const markAllRead = () => setNotifications((current) => current.map((item) => ({ ...item, read: true })))
+  const markAllRead = () => {
+    setSystemNotifications((current) => current.map((item) => ({ ...item, read: true })))
+    markAllScheduleRead()
+  }
   const goInventory = () => setPath('/admin/equipment')
+  const goSchedule = () => {
+    localStorage.setItem(focusScheduleStorageKey, selected.scheduleId)
+    window.history.pushState({}, '', '/admin/schedule')
+    setPath('/admin/schedule')
+  }
 
   return (
     <AdminLayout setPath={setPath} active="notifications" title={selected ? selected.kind === 'warranty' ? 'Warranty Alert & Affected Assets' : 'Notification Details' : 'Notifications Center'}>
@@ -34,6 +47,15 @@ function Notifications({ setPath }) {
             {visible.filter((item) => item.read).map((item) => <NotificationItem key={item.id} item={item} onClick={() => open(item)} />)}
           </div>
           {!visible.length && <section className="admin-panel empty-state">No {filter.toLowerCase()} notifications.</section>}
+        </>
+      ) : selected.scheduleId ? (
+        <>
+          <button className="detail-back" onClick={() => setSelectedId(null)}>← Back to Notifications</button>
+          <section className="admin-panel">
+            <div className="detail-banner"><div><span className="status-badge inspection">Schedule update</span><h2>{selected.title}</h2><p>{selected.message}</p></div><small>{selected.time}</small></div>
+            <div className="detail-pairs"><div><span>Schedule ID</span><strong>{selected.scheduleId}</strong></div><div><span>Schedule date</span><strong>{selected.scheduleDate || 'Not supplied'}</strong></div></div>
+            <button className="primary-action" onClick={goSchedule}>View schedule</button>
+          </section>
         </>
       ) : selected.kind === 'warranty' ? (
         <div className="warranty-detail">

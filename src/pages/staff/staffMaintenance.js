@@ -117,6 +117,7 @@ export function createStaffTicket({ asset, assetId, issue, severity, description
     technician: 'Unassigned',
     description: attachmentName ? `${description}\nAttachment selected: ${attachmentName}` : description,
     date: new Date().toLocaleDateString(),
+    createdAt: new Date().toISOString(),
   }
   saveStaffTickets([ticket, ...tickets])
   return ticket

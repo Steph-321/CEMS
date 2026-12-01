@@ -1,4 +1,19 @@
+import { useEffect, useMemo, useState } from 'react'
 import seal from '../../assets/campus-seal.png'
+import {
+  evaluateScheduleAlerts,
+  focusScheduleStorageKey,
+  isNotificationForUser,
+  persistScheduleList,
+  persistScheduleNotifications,
+  readScheduleList,
+  readScheduleNotifications,
+  scheduleListEvent,
+  scheduleNotificationsEvent,
+  scheduleNotificationsStorageKey,
+  scheduleStorageKey,
+} from './scheduler/scheduleNotifications.js'
+import { getScheduleActor, useSchedulerRole } from './scheduler/schedulePermissions.js'
 
 export function StaffIcon({ name }) {
   const icons = {
@@ -16,9 +31,120 @@ export function StaffIcon({ name }) {
 }
 
 function StaffLayout({ setPath, activePath, children, onContentScroll, floatingAction }) {
+  const { role } = useSchedulerRole()
+  const [notifications, setNotifications] = useState(readScheduleNotifications)
+  const [notificationFilter, setNotificationFilter] = useState('All')
+  const [notificationCenterOpen, setNotificationCenterOpen] = useState(false)
+  const [toastNotification, setToastNotification] = useState(null)
+  const actor = getScheduleActor(role)
+
   const navigate = (path) => {
     window.history.pushState({}, '', path)
     setPath(path)
+  }
+
+  const visibleNotifications = useMemo(() => notifications
+    .filter((notification) => isNotificationForUser(notification, role, actor))
+    .filter((notification) => notificationFilter === 'All' || notification.type === notificationFilter.toLowerCase())
+    .sort((first, second) => second.createdAt.localeCompare(first.createdAt)), [notifications, notificationFilter, role, actor])
+  const unreadCount = visibleNotifications.filter((notification) => !notification.read).length
+
+  useEffect(() => {
+    let evaluating = false
+    const seenIds = new Set(readScheduleNotifications().map((notification) => notification.id))
+
+    const refreshNotifications = () => {
+      const nextNotifications = readScheduleNotifications()
+      const added = nextNotifications.filter((notification) => !seenIds.has(notification.id))
+      nextNotifications.forEach((notification) => seenIds.add(notification.id))
+      setNotifications(nextNotifications)
+      const activeRole = role
+      const activeActor = getScheduleActor(activeRole)
+      const toastNotice = added.find((notification) => isNotificationForUser(notification, activeRole, activeActor))
+      if (toastNotice) setToastNotification(toastNotice)
+    }
+
+    const evaluate = () => {
+      if (evaluating) return
+      evaluating = true
+      try {
+        const result = evaluateScheduleAlerts(readScheduleList(), readScheduleNotifications())
+        if (result.schedulesChanged) persistScheduleList(result.schedules, false)
+        if (result.createdNotifications.length) {
+          persistScheduleNotifications(result.notifications, false)
+        }
+        if (result.schedulesChanged) {
+          window.dispatchEvent(new CustomEvent(scheduleListEvent, { detail: { schedules: result.schedules } }))
+        }
+        if (result.createdNotifications.length) {
+          window.dispatchEvent(new CustomEvent(scheduleNotificationsEvent, { detail: { notifications: result.notifications } }))
+        }
+      } finally {
+        evaluating = false
+      }
+    }
+
+    const onScheduleUpdate = () => evaluate()
+    const onNotificationsUpdate = () => refreshNotifications()
+    const onStorage = (event) => {
+      if (event.key === scheduleStorageKey) evaluate()
+      if (event.key === scheduleNotificationsStorageKey) refreshNotifications()
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') evaluate()
+    }
+
+    evaluate()
+    const interval = window.setInterval(evaluate, 60_000)
+    window.addEventListener(scheduleListEvent, onScheduleUpdate)
+    window.addEventListener(scheduleNotificationsEvent, onNotificationsUpdate)
+    window.addEventListener('storage', onStorage)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener(scheduleListEvent, onScheduleUpdate)
+      window.removeEventListener(scheduleNotificationsEvent, onNotificationsUpdate)
+      window.removeEventListener('storage', onStorage)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [role])
+
+  useEffect(() => {
+    if (!toastNotification) return undefined
+    const timeout = window.setTimeout(() => setToastNotification(null), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [toastNotification])
+
+  useEffect(() => {
+    if (!notificationCenterOpen) return undefined
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setNotificationCenterOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [notificationCenterOpen])
+
+  const markNotificationRead = (notificationId) => {
+    const updated = notifications.map((notification) => (
+      notification.id === notificationId ? { ...notification, read: true } : notification
+    ))
+    persistScheduleNotifications(updated)
+  }
+
+  const markAllNotificationsRead = () => {
+    persistScheduleNotifications(notifications.map((notification) => ({ ...notification, read: true })))
+  }
+
+  const openNotification = (notification) => {
+    markNotificationRead(notification.id)
+    setNotificationCenterOpen(false)
+    if (notification.scheduleId) {
+      localStorage.setItem(focusScheduleStorageKey, notification.scheduleId)
+      navigate('/staff/calendar')
+      window.dispatchEvent(new CustomEvent('cems-calendar-focus-schedule', {
+        detail: { scheduleId: notification.scheduleId },
+      }))
+    }
   }
 
   return (
@@ -26,12 +152,21 @@ function StaffLayout({ setPath, activePath, children, onContentScroll, floatingA
       <div className="staff-dashboard">
         <header className="staff-dashboard-header">
           <div className="staff-brand staff-header-brand">
-            <img src={seal} alt="" />
+            <img src={seal} alt="CTU emblem" />
             <span>Campus Equipment<strong>Management System</strong></span>
           </div>
           <div className="staff-header-actions">
             <span className="staff-portal-label">STAFF PORTAL</span>
-            <button type="button" className={`staff-notification-button ${activePath === 'notifications' ? 'active' : ''}`} aria-label="Notifications" aria-current={activePath === 'notifications' ? 'page' : undefined} onClick={() => navigate('/staff/notifications')}><StaffIcon name="bell" /></button>
+            <button
+              type="button"
+              className={`staff-notification-button${notificationCenterOpen ? ' active' : ''}`}
+              aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
+              aria-expanded={notificationCenterOpen}
+              onClick={() => setNotificationCenterOpen((open) => !open)}
+            >
+              <StaffIcon name="bell" />
+              {unreadCount > 0 && <span className="staff-notification-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+            </button>
           </div>
         </header>
 
@@ -43,6 +178,66 @@ function StaffLayout({ setPath, activePath, children, onContentScroll, floatingA
         </main>
 
         {floatingAction}
+
+        {notificationCenterOpen && (
+          <div className="staff-notification-drawer-scrim" role="presentation" onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setNotificationCenterOpen(false)
+          }}>
+            <section className="staff-notification-drawer" role="dialog" aria-modal="true" aria-labelledby="staff-notification-drawer-title">
+              <header className="staff-notification-drawer-header">
+                <div><span className="staff-eyebrow">SCHEDULE UPDATES</span><h2 id="staff-notification-drawer-title">Notification Center</h2></div>
+                <button type="button" aria-label="Close notifications" onClick={() => setNotificationCenterOpen(false)}>×</button>
+              </header>
+              <div className="staff-notification-filter-list" role="group" aria-label="Filter notifications">
+                {['All', 'Upcoming', 'Changes', 'Overdue'].map((filter) => (
+                  <button
+                    type="button"
+                    key={filter}
+                    className={notificationFilter === filter ? 'active' : ''}
+                    aria-pressed={notificationFilter === filter}
+                    onClick={() => setNotificationFilter(filter)}
+                  >
+                    {filter}
+                  </button>
+                ))}
+              </div>
+              <div className="staff-notification-drawer-actions">
+                <span>{unreadCount} unread</span>
+                <button type="button" disabled={!unreadCount} onClick={markAllNotificationsRead}>Mark all read</button>
+              </div>
+              <div className="staff-notification-list">
+                {visibleNotifications.length ? visibleNotifications.map((notification) => (
+                  <article className={`staff-notification-item ${notification.type}${notification.read ? ' read' : ''}`} key={notification.id}>
+                    <button type="button" className="staff-notification-item-main" onClick={() => openNotification(notification)}>
+                      <span className="staff-notification-item-type">{notification.type}</span>
+                      <strong>{notification.title}</strong>
+                      <span>{notification.message}</span>
+                      <time dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString()}</time>
+                    </button>
+                    {!notification.read && (
+                      <button type="button" className="staff-notification-mark-read" onClick={() => markNotificationRead(notification.id)}>
+                        Mark read
+                      </button>
+                    )}
+                  </article>
+                )) : (
+                  <div className="staff-notification-empty">
+                    <StaffIcon name="bell" />
+                    <strong>No {notificationFilter === 'All' ? '' : notificationFilter.toLowerCase()} notifications</strong>
+                    <span>Schedule reminders and updates will appear here.</span>
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {toastNotification && (
+          <button type="button" className={`staff-schedule-live-toast ${toastNotification.type}`} onClick={() => openNotification(toastNotification)}>
+            <span>{toastNotification.title}</span>
+            <strong>{toastNotification.message}</strong>
+          </button>
+        )}
 
         <nav className="staff-bottom-nav" aria-label="Staff navigation">
           <div className="staff-brand staff-sidebar-brand" role="img" aria-label="Campus Equipment Management System">
