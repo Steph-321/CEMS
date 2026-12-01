@@ -1,28 +1,7 @@
 import { useMemo, useState } from 'react'
 import SuperAdminLayout from './superAdminLayout.jsx'
-import { initialDepartments } from './adminData.jsx'
-
-const STORAGE_KEY = 'cems-departments'
-
-function readDepartments() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
-    if (!Array.isArray(saved)) throw new Error('Saved departments are not in the expected format.')
-    if (saved.length === 0) return initialDepartments
-    // Merge: preserve any edits to seed records, keep any custom ones
-    const savedById = new Map(saved.map((d) => [d.id, d]))
-    const seedIds = new Set(initialDepartments.map((d) => d.id))
-    const custom = saved.filter((d) => !seedIds.has(d.id))
-    const seeds = initialDepartments.map((d) => ({ ...d, ...savedById.get(d.id) }))
-    return [...seeds, ...custom]
-  } catch {
-    return initialDepartments
-  }
-}
-
-function saveDepartments(departments) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(departments))
-}
+import { readDepartments, saveDepartments } from './departmentData.js'
+import { readUsers } from './userData.js'
 
 function nextId(departments) {
   const nums = departments
@@ -35,6 +14,9 @@ const emptyDraft = { id: '', code: '', name: '', head: '', email: '', status: 'A
 
 function Departments({ setPath }) {
   const [departments, setDepartments] = useState(readDepartments)
+  const departmentHeadOptions = useMemo(() => readUsers()
+    .filter((user) => user.role === 'Administrator')
+    .sort((first, second) => first.name.localeCompare(second.name)), [])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All Status')
   const [mode, setMode] = useState('list') // 'list' | 'detail' | 'add' | 'edit'
@@ -44,6 +26,7 @@ function Departments({ setPath }) {
   const [actionError, setActionError] = useState('')
 
   const selected = departments.find((d) => d.id === selectedId)
+  const currentHeadUser = departmentHeadOptions.find((user) => user.name === draft.head)
 
   const visible = useMemo(() => departments.filter((d) => {
     const matchesText = `${d.id} ${d.code} ${d.name} ${d.head} ${d.email}`
@@ -60,7 +43,7 @@ function Departments({ setPath }) {
 
   const startEdit = (dept) => {
     setSelectedId(dept.id)
-    setDraft({ ...dept })
+    setDraft({ ...dept, head: dept.head === 'Not assigned' ? '' : dept.head })
     setActionError('')
     setMode('edit')
   }
@@ -171,7 +154,7 @@ function Departments({ setPath }) {
             </article>
           </div>
 
-          <section className="admin-panel">
+          <section className="admin-panel departments-panel">
             <div className="user-filter-bar">
               <label>
                 SEARCH
@@ -216,11 +199,19 @@ function Departments({ setPath }) {
                       <td>{dept.id}</td>
                       <td><strong>{dept.code}</strong></td>
                       <td>
-                        <button className="table-action asset-name" onClick={() => viewDetail(dept)}>
+                        <button
+                          className="table-action asset-name department-name"
+                          title={dept.name}
+                          onClick={() => viewDetail(dept)}
+                        >
                           {dept.name}
                         </button>
                       </td>
-                      <td>{dept.head || '—'}</td>
+                      <td>
+                        <span className="department-head" title={dept.head || 'Not assigned'}>
+                          {dept.head || '—'}
+                        </span>
+                      </td>
                       <td>{dept.email || '—'}</td>
                       <td>
                         <span className={`status-badge ${dept.status === 'Active' ? 'user-active' : 'user-inactive'}`}>
@@ -346,12 +337,22 @@ function Departments({ setPath }) {
               </label>
               <label>
                 Department Head
-                <input
+                <select
                   name="head"
-                  defaultValue={draft.head}
-                  placeholder="Full name of department head"
-                  maxLength={120}
-                />
+                  defaultValue={draft.head || ''}
+                >
+                  <option value="">Not assigned</option>
+                  {draft.head && (!currentHeadUser || currentHeadUser.status !== 'Active') && (
+                    <option value={draft.head}>{draft.head} (current assignment)</option>
+                  )}
+                  {departmentHeadOptions
+                    .filter((user) => user.status === 'Active' || user.name !== draft.head)
+                    .map((user) => (
+                    <option key={user.id} value={user.name} disabled={user.status !== 'Active'}>
+                      {user.name} — Administrator{user.department ? ` · ${user.department}` : ''}{user.status === 'Active' ? '' : ` · ${user.status}`}
+                    </option>
+                    ))}
+                </select>
               </label>
               <label>
                 Email Address

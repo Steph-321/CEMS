@@ -1,26 +1,9 @@
 import { useMemo, useState } from 'react'
 import SuperAdminLayout from './superAdminLayout.jsx'
-import { departmentOptions, initialUsers } from './adminData.jsx'
+import { departmentOptions } from './adminData.jsx'
 import { generateTemporaryPassword } from './temporaryPassword.js'
-import { createLocalPasswordCredential, deleteLocalAccount, getDeletedLocalAccountIds, saveLocalAccount } from '../auth/localAuth.js'
-
-function readUsers() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('cems-admin-users') || '[]')
-    if (!Array.isArray(saved)) throw new Error('Saved user accounts are not in the expected format.')
-    const savedById = new Map(saved.map((user) => [user.id, user]))
-    const defaultIds = new Set(initialUsers.map((user) => user.id))
-    const deletedIds = new Set(getDeletedLocalAccountIds())
-    const customUsers = saved.filter((user) => !defaultIds.has(user.id) && !deletedIds.has(user.id))
-    const defaultUsers = initialUsers
-      .filter((user) => !deletedIds.has(user.id))
-      .map((user) => ({ ...user, ...savedById.get(user.id) }))
-    return [...customUsers, ...defaultUsers]
-  } catch (loadError) {
-    console.error('Unable to read saved user accounts.', loadError)
-    return initialUsers
-  }
-}
+import { createLocalPasswordCredential, saveLocalAccount } from '../auth/localAuth.js'
+import { readUsers } from './userData.js'
 
 function ManageUsers({ setPath }) {
   const [users, setUsers] = useState(readUsers)
@@ -35,7 +18,6 @@ function ManageUsers({ setPath }) {
   const [editDepartment, setEditDepartment] = useState('')
   const [actionError, setActionError] = useState('')
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const selected = users.find((user) => user.id === selectedId)
   const visible = useMemo(() => users.filter((user) => {
     const matchSearch = `${user.name} ${user.username} ${user.email}`.toLowerCase().includes(search.toLowerCase())
@@ -90,22 +72,6 @@ function ManageUsers({ setPath }) {
     setMode('detail')
   }
 
-  const deleteUser = () => {
-    if (!selected) return
-    try {
-      deleteLocalAccount(selected.id)
-    } catch (deleteError) {
-      console.error('Unable to delete the user account.', deleteError)
-      setActionError(deleteError instanceof Error ? deleteError.message : 'Could not delete the user. Please try again.')
-      setConfirmDelete(false)
-      return
-    }
-    setUsers((current) => current.filter((user) => user.id !== selected.id))
-    setSelectedId(null)
-    setActionError('')
-    setConfirmDelete(false)
-  }
-
   const toggleStatus = () => {
     if (!selected) return
     const nextStatus = selected.status === 'Active' ? 'Deactivated' : 'Active'
@@ -151,7 +117,7 @@ function ManageUsers({ setPath }) {
                     <td><input type="checkbox" aria-label={`Select ${user.name}`} /></td><td>{user.id}</td><td><strong>{user.name}</strong></td><td>{user.role === 'SuperAdmin' ? 'All Departments' : user.department || 'COTE'}</td><td>{user.username}</td><td>{user.email}</td>
                     <td><span className={`role-pill ${user.role === 'Staff' ? 'staff' : ''}`}>{user.role}</span></td>
                     <td><span className={`status-badge ${user.status === 'Active' ? 'user-active' : 'user-inactive'}`}>{user.status}</span></td><td>{user.lastLogin || 'Never'}</td>
-                    <td><div className="row-actions"><button className="icon-button" aria-label={`Edit ${user.name}`} onClick={() => { setSelectedId(user.id); setNewPassword(''); setEditRole(user.role); setEditDepartment(user.role === 'SuperAdmin' ? '' : user.department || 'COTE'); setActionError(''); setMode('edit') }}><RowActionIcon name="edit" /></button><button className="icon-button danger" aria-label={`${user.status === 'Active' ? 'Deactivate' : 'Activate'} ${user.name}`} onClick={() => { setSelectedId(user.id); setConfirmDeactivate(true) }}><RowActionIcon name="status" /></button><button className="icon-button danger" aria-label={`Delete ${user.name}`} title="Delete user permanently" onClick={() => { setSelectedId(user.id); setActionError(''); setConfirmDelete(true) }}><RowActionIcon name="delete" /></button></div></td>
+                    <td><div className="row-actions"><button className="icon-button" aria-label={`Edit ${user.name}`} onClick={() => { setSelectedId(user.id); setNewPassword(''); setEditRole(user.role); setEditDepartment(user.role === 'SuperAdmin' ? '' : user.department || 'COTE'); setActionError(''); setMode('edit') }}><RowActionIcon name="edit" /></button><button className="icon-button danger" aria-label={`${user.status === 'Active' ? 'Deactivate' : 'Activate'} ${user.name}`} onClick={() => { setSelectedId(user.id); setConfirmDeactivate(true) }}><RowActionIcon name="status" /></button></div></td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -189,15 +155,6 @@ function ManageUsers({ setPath }) {
           </section>
         </div>
       )}
-      {confirmDelete && selected && (
-        <div className="modal-scrim" role="presentation" onMouseDown={() => setConfirmDelete(false)}>
-          <section className="admin-dialog" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="dialog-heading"><div><h2>Delete {selected.name}?</h2><p>User Management / {selected.name}</p></div><button className="dialog-close" onClick={() => setConfirmDelete(false)}>×</button></div>
-            <div className="info-callout danger-callout">This permanently removes the account and prevents future sign-in. Existing maintenance and audit records are not deleted.</div>
-            <div className="form-actions"><button className="secondary-action" onClick={() => setConfirmDelete(false)}>Cancel</button><button className="primary-action" onClick={deleteUser}>Delete User</button></div>
-          </section>
-        </div>
-      )}
     </SuperAdminLayout>
   )
 }
@@ -206,10 +163,8 @@ function RowActionIcon({ name }) {
   if (name === 'status') {
     return <svg className="row-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M5.5 8h5" /></svg>
   }
-  return name === 'edit' ? (
+  return (
     <svg className="row-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9.8 3.2 12.8 6.2M2.5 13.5l3.2-.7 7.1-7.1a1.6 1.6 0 0 0-2.3-2.3l-7.1 7.1-.9 3z" /><path d="M8.5 13.5h5" /></svg>
-  ) : (
-    <svg className="row-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 9h5.8l.6-9M6.5 7v4M9.5 7v4" /></svg>
   )
 }
 

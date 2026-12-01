@@ -4,6 +4,7 @@ import { generateTemporaryPassword } from './temporaryPassword.js'
 import { generateStaffTemporaryPassword } from '../staff/staffTemporaryPassword.js'
 import { createLocalPasswordCredential } from '../auth/localAuth.js'
 import { departmentOptions } from './adminData.jsx'
+import { assignDepartmentHeadIfUnassigned } from './departmentData.js'
 
 function AddUser({ setPath }) {
   const [saved, setSaved] = useState(false)
@@ -60,6 +61,15 @@ function AddUser({ setPath }) {
       return
     }
     setSaved(true)
+    if (user.role === 'Administrator' && user.status === 'Active') {
+      try {
+        assignDepartmentHeadIfUnassigned(user.department, user.name)
+      } catch (assignmentError) {
+        console.error('Unable to assign the new administrator as department head.', assignmentError)
+        setError('The Administrator was created, but the department head could not be updated. Please assign them from Departments.')
+        return
+      }
+    }
     window.setTimeout(() => navigate('/superadmin/users'), 500)
   }
 
@@ -67,7 +77,7 @@ function AddUser({ setPath }) {
     <SuperAdminLayout setPath={setPath} active="users" title="Add New User">
       <section className="admin-panel">
         <div className="page-toolbar"><div><h2>Add New User</h2><p>User Management / Create account</p></div><button className="secondary-action" onClick={() => navigate('/superadmin/users')}>← Back</button></div>
-        {saved && <p className="save-message">User created. Returning to User Management...</p>}
+        {saved && <p className="save-message">User created successfully.</p>}
         {error && <p className="login-error" role="alert">{error}</p>}
         <form className="admin-form" onSubmit={submit}>
           <div className="admin-form-grid">

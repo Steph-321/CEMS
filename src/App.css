@@ -1513,6 +1513,10 @@
   backdrop-filter: blur(2px);
 }
 
+.admin-shell .staff-notification-drawer-scrim {
+  animation: superadmin-notification-scrim-in .2s ease-out both;
+}
+
 .staff-notification-drawer {
   width: min(430px, 100%);
   height: 100%;
@@ -1522,6 +1526,27 @@
   background: #fff;
   padding: 22px;
   box-shadow: -16px 0 48px rgba(17, 26, 40, .16);
+}
+
+.admin-shell .staff-notification-drawer {
+  animation: superadmin-notification-drawer-in .28s cubic-bezier(.2, .75, .25, 1) both;
+}
+
+@keyframes superadmin-notification-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes superadmin-notification-drawer-in {
+  from { opacity: .8; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell .staff-notification-drawer-scrim,
+  .admin-shell .staff-notification-drawer {
+    animation: none;
+  }
 }
 
 .staff-notification-drawer-header,
@@ -7370,6 +7395,21 @@
 .admin-shell .admin-profile-copy strong { font-size: 11px; }
 .admin-shell .admin-profile-copy small { color: #98a4b3; font-size: 9px; }
 .admin-shell .admin-content { min-width: 0; }
+.admin-shell.superadmin-shell .superadmin-page-transition {
+  animation: superadmin-page-enter .32s cubic-bezier(.2, .75, .25, 1) both;
+}
+
+@keyframes superadmin-page-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell.superadmin-shell .superadmin-page-transition {
+    animation: none;
+  }
+}
+
 .admin-shell .dashboard-context,
 .admin-shell .page-toolbar,
 .admin-shell .calendar-toolbar,
@@ -7893,6 +7933,41 @@
 .admin-shell .inventory-summary + .admin-panel .data-table td:nth-child(7) { width: 12%; }
 .admin-shell .inventory-summary + .admin-panel .data-table th:nth-child(8),
 .admin-shell .inventory-summary + .admin-panel .data-table td:nth-child(8) { width: 7%; }
+.admin-shell .departments-panel .data-table table {
+  min-width: 860px;
+}
+.admin-shell .departments-panel .data-table th:nth-child(1),
+.admin-shell .departments-panel .data-table td:nth-child(1) { width: 9%; }
+.admin-shell .departments-panel .data-table th:nth-child(2),
+.admin-shell .departments-panel .data-table td:nth-child(2) { width: 9%; }
+.admin-shell .departments-panel .data-table th:nth-child(3),
+.admin-shell .departments-panel .data-table td:nth-child(3) { width: 25%; }
+.admin-shell .departments-panel .data-table th:nth-child(4),
+.admin-shell .departments-panel .data-table td:nth-child(4) { width: 17%; }
+.admin-shell .departments-panel .data-table th:nth-child(5),
+.admin-shell .departments-panel .data-table td:nth-child(5) { width: 20%; }
+.admin-shell .departments-panel .data-table th:nth-child(6),
+.admin-shell .departments-panel .data-table td:nth-child(6) { width: 10%; }
+.admin-shell .departments-panel .data-table th:nth-child(7),
+.admin-shell .departments-panel .data-table td:nth-child(7) { width: 10%; }
+.admin-shell .departments-panel .data-table td:nth-child(3),
+.admin-shell .departments-panel .data-table td:nth-child(4),
+.admin-shell .departments-panel .data-table td:nth-child(5) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.admin-shell .departments-panel .department-name,
+.admin-shell .departments-panel .department-head {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.admin-shell .department-name {
+  padding: 0;
+}
 .admin-shell .table-action { cursor: pointer; }
 .admin-shell .asset-name { color: #34445a; text-align: left; }
 .admin-shell .category-tag,
@@ -9808,5 +9883,147 @@ color: #fff;
   .admin-shell .superadmin-user-list-panel .data-table td:nth-child(10) .row-actions {
     justify-content: flex-end;
   }
+}
+
+.admin-shell.superadmin-shell .admin-navigation button,
+.admin-shell.superadmin-shell .admin-side-link,
+.admin-shell.superadmin-shell .admin-logout { font-size: 13px; }
+.admin-shell.superadmin-shell .admin-brand strong { font-size: 19px; }
+.admin-shell.superadmin-shell .admin-brand span,
+.admin-shell.superadmin-shell .breadcrumb { font-size: 11px; }
+.admin-shell.superadmin-shell .admin-header h1 { font-size: 22px; }
+.admin-shell.superadmin-shell .admin-profile-copy strong { font-size: 12px; }
+.admin-shell.superadmin-shell .admin-profile-copy small { font-size: 10px; }
+.admin-shell.superadmin-shell .page-toolbar h2,
+.admin-shell.superadmin-shell .calendar-toolbar h2 { font-size: 18px; }
+.admin-shell.superadmin-shell .page-toolbar p,
+.admin-shell.superadmin-shell .panel-heading p { font-size: 12px; }
+.admin-shell.superadmin-shell .panel-heading h2,
+.admin-shell.superadmin-shell .superadmin-dashboard .panel-heading h2 { font-size: 16px; }
+.admin-shell.superadmin-shell .dashboard-context,
+.admin-shell.superadmin-shell .dashboard-context select { font-size: 12px; }
+.admin-shell.superadmin-shell .dashboard-kpis span,
+.admin-shell.superadmin-shell .inventory-summary span,
+.admin-shell.superadmin-shell .report-summary span { font-size: 12px; }
+.admin-shell.superadmin-shell .dashboard-kpis small,
+.admin-shell.superadmin-shell .inventory-summary small,
+.admin-shell.superadmin-shell .report-summary small { font-size: 11px; }
+.admin-shell.superadmin-shell .inventory-summary strong,
+.admin-shell.superadmin-shell .report-summary strong { font-size: 22px; }
+.admin-shell.superadmin-shell .action-notice strong,
+.admin-shell.superadmin-shell .system-health-list strong,
+.admin-shell.superadmin-shell .schedule-summary strong { font-size: 12px; }
+.admin-shell.superadmin-shell .action-notice small,
+.admin-shell.superadmin-shell .system-health-list small,
+.admin-shell.superadmin-shell .schedule-summary small { font-size: 10px; }
+.admin-shell.superadmin-shell .alert-strip,
+.admin-shell.superadmin-shell .info-callout,
+.admin-shell.superadmin-shell .overview-list div { font-size: 12px; }
+.admin-shell.superadmin-shell .user-filter-bar label,
+.admin-shell.superadmin-shell .report-filter label,
+.admin-shell.superadmin-shell .maintenance-toolbar label { font-size: 11px; }
+.admin-shell.superadmin-shell .user-filter-bar input,
+.admin-shell.superadmin-shell .user-filter-bar select,
+.admin-shell.superadmin-shell .report-filter select,
+.admin-shell.superadmin-shell .dashboard-context select,
+.admin-shell.superadmin-shell .maintenance-toolbar input,
+.admin-shell.superadmin-shell .maintenance-toolbar select { font-size: 12px; }
+.admin-shell.superadmin-shell .primary-action,
+.admin-shell.superadmin-shell .secondary-action,
+.admin-shell.superadmin-shell .calendar-controls > button,
+.admin-shell.superadmin-shell .status-tabs button,
+.admin-shell.superadmin-shell .filter-pills button { font-size: 12px; }
+.admin-shell.superadmin-shell .data-table table { font-size: 12px; }
+.admin-shell.superadmin-shell .data-table th { font-size: 11px; }
+.admin-shell.superadmin-shell .data-table td { font-size: 12px; }
+.admin-shell.superadmin-shell .user-list-panel .data-table th { font-size: 10px; }
+.admin-shell.superadmin-shell .user-list-panel .data-table td { font-size: 11px; }
+.admin-shell.superadmin-shell .user-list-panel .role-pill,
+.admin-shell.superadmin-shell .user-list-panel .status-badge,
+.admin-shell.superadmin-shell .status-badge,
+.admin-shell.superadmin-shell .category-tag,
+.admin-shell.superadmin-shell .role-pill { font-size: 10px; }
+.admin-shell.superadmin-shell .inventory-summary + .admin-panel .data-table th,
+.admin-shell.superadmin-shell .inventory-summary + .admin-panel .data-table td { font-size: 11px; }
+.admin-shell.superadmin-shell .inventory-summary + .admin-panel .category-tag,
+.admin-shell.superadmin-shell .inventory-summary + .admin-panel .status-badge { font-size: 10px; }
+.admin-shell.superadmin-shell .table-footer,
+.admin-shell.superadmin-shell .form-note { font-size: 12px; }
+.admin-shell.superadmin-shell .admin-form label { font-size: 12px; }
+.admin-shell.superadmin-shell .admin-form input,
+.admin-shell.superadmin-shell .admin-form select,
+.admin-shell.superadmin-shell .admin-form textarea,
+.admin-shell.superadmin-shell .subpanel input,
+.admin-shell.superadmin-shell .subpanel select { font-size: 13px; }
+.admin-shell.superadmin-shell .subpanel h3,
+.admin-shell.superadmin-shell .form-section-title { font-size: 14px; }
+.admin-shell.superadmin-shell .detail-pairs span,
+.admin-shell.superadmin-shell .detail-description span,
+.admin-shell.superadmin-shell .detail-description small { font-size: 11px; }
+.admin-shell.superadmin-shell .detail-pairs strong,
+.admin-shell.superadmin-shell .detail-description p { font-size: 13px; }
+.admin-shell.superadmin-shell .linked-ticket,
+.admin-shell.superadmin-shell .profile-summary-details div { font-size: 12px; }
+.admin-shell.superadmin-shell .dialog-heading h2,
+.admin-shell.superadmin-shell .detail-banner h2,
+.admin-shell.superadmin-shell .profile-summary h2 { font-size: 17px; }
+.admin-shell.superadmin-shell .dialog-heading p,
+.admin-shell.superadmin-shell .detail-banner p,
+.admin-shell.superadmin-shell .profile-summary > p,
+.admin-shell.superadmin-shell .save-message,
+.admin-shell.superadmin-shell .save-error { font-size: 12px; }
+.admin-shell.superadmin-shell .calendar-legend,
+.admin-shell.superadmin-shell .calendar-day-name,
+.admin-shell.superadmin-shell .week-grid > div { font-size: 11px; }
+.admin-shell.superadmin-shell .calendar-day { font-size: 12px; }
+.admin-shell.superadmin-shell .calendar-event { font-size: 10px; }
+.admin-shell.superadmin-shell .agenda-event strong,
+.admin-shell.superadmin-shell .ticket-heading strong { font-size: 12px; }
+.admin-shell.superadmin-shell .agenda-event small,
+.admin-shell.superadmin-shell .ticket-heading small { font-size: 10px; }
+.admin-shell.superadmin-shell .notification-group-label,
+.admin-shell.superadmin-shell .notification-item strong,
+.admin-shell.superadmin-shell .notification-item p,
+.admin-shell.superadmin-shell .detail-back,
+.admin-shell.superadmin-shell .report-card-link span,
+.admin-shell.superadmin-shell .report-card-link b { font-size: 12px; }
+.admin-shell.superadmin-shell .report-card-link strong,
+.admin-shell.superadmin-shell .outcome-card h3 { font-size: 14px; }
+.admin-shell.superadmin-shell .ticket-meta,
+.admin-shell.superadmin-shell .ticket-source-note,
+.admin-shell.superadmin-shell .report-cards .info-callout { font-size: 11px; }
+.admin-shell.superadmin-shell .superadmin-user-list-panel .data-table th { font-size: 10px; }
+.admin-shell.superadmin-shell .superadmin-user-list-panel .data-table td { font-size: 11px; }
+.admin-shell.superadmin-shell .superadmin-user-list-panel .role-pill,
+.admin-shell.superadmin-shell .superadmin-user-list-panel .status-badge { font-size: 9px; }
+.admin-shell.superadmin-shell .superadmin-user-list-panel .data-table td::before { font-size: 10px; }
+.admin-shell.superadmin-shell .superadmin-department-card span { font-size: 13px; }
+.admin-shell.superadmin-shell .superadmin-department-card small { font-size: 13px; }
+.admin-shell.superadmin-shell .superadmin-dashboard .data-table th,
+.admin-shell.superadmin-shell .superadmin-dashboard .data-table td { font-size: 13px; }
+.admin-shell.superadmin-shell .superadmin-dashboard .panel-heading p,
+.admin-shell.superadmin-shell .department-maintenance-summary p,
+.admin-shell.superadmin-shell .department-empty-state { font-size: 13px; }
+.admin-shell.superadmin-shell .department-maintenance-summary li { font-size: 13px; }
+.admin-shell.superadmin-shell .department-maintenance-summary li span { font-size: 12px; }
+
+@media (max-width: 680px) {
+  .admin-shell.superadmin-shell .admin-navigation button > span:not(.nav-icon) { font-size: 9px; }
+  .admin-shell.superadmin-shell .superadmin-department-card small { font-size: 12px; }
+  .admin-shell.superadmin-shell .superadmin-user-list-panel .data-table td::before { font-size: 10px; }
+}
+
+.admin-shell.superadmin-shell .asset-inventory-panel .table-toolbar input,
+.admin-shell.superadmin-shell .asset-inventory-panel .table-toolbar select { font-size: 12px; }
+.admin-shell.superadmin-shell .inventory-summary + .asset-inventory-panel .data-table th { font-size: 11px; }
+.admin-shell.superadmin-shell .inventory-summary + .asset-inventory-panel .data-table td { font-size: 12px; }
+.admin-shell.superadmin-shell .inventory-summary + .asset-inventory-panel .category-tag,
+.admin-shell.superadmin-shell .inventory-summary + .asset-inventory-panel .status-badge { font-size: 10px; }
+.admin-shell.superadmin-shell .depreciation-schedule .report-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.admin-shell.superadmin-shell .depreciation-schedule .report-summary article:nth-child(3) strong { font-size: 16px; }
+.admin-shell.superadmin-shell .depreciation-data-table table { min-width: 1320px; }
+
+@media (max-width: 680px) {
+  .admin-shell.superadmin-shell .depreciation-schedule .report-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

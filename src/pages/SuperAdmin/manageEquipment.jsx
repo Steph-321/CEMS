@@ -1,21 +1,26 @@
 import { useMemo, useState } from 'react'
 import SuperAdminLayout from './superAdminLayout.jsx'
-import { initialEquipment, initialTickets } from './adminData.jsx'
+import { initialTickets } from './adminData.jsx'
+import { readEquipment, saveEquipment } from './assetData.js'
+import { readDepartments } from './departmentData.js'
 
 const emptyAsset = {
-  id: '', name: '', category: 'Computer Equipment', location: '', condition: '',
+  id: '', name: '', category: 'Computer Equipment', department: '', location: '', condition: '',
   status: 'Available', date: new Date().toISOString().slice(0, 10), cost: '',
-  model: '', serial: '', warranty: '', warrantyExpiry: '',
+  model: '', serial: '', warranty: '', warrantyExpiry: '', acquisitionDate: '',
+  usefulLifeYears: '', residualValue: '', depreciationMethod: '',
 }
 
 function ManageEquipment({ setPath }) {
-  const [assets, setAssets] = useState(initialEquipment)
+  const [assets, setAssets] = useState(readEquipment)
+  const [departments] = useState(readDepartments)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All status')
   const [mode, setMode] = useState('list')
   const [selectedId, setSelectedId] = useState(null)
   const [draft, setDraft] = useState(emptyAsset)
   const [showDelete, setShowDelete] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   const selected = assets.find((asset) => asset.id === selectedId)
   const visible = useMemo(() => assets.filter((asset) => {
@@ -24,11 +29,13 @@ function ManageEquipment({ setPath }) {
   }), [assets, search, statusFilter])
 
   const startAdd = () => {
+    setSaveError('')
     setDraft({ ...emptyAsset, id: `AST-${String(assets.length + 1).padStart(3, '0')}` })
     setMode('add')
   }
 
   const startEdit = (asset) => {
+    setSaveError('')
     setSelectedId(asset.id)
     setDraft({ ...asset })
     setMode('edit')
@@ -36,13 +43,19 @@ function ManageEquipment({ setPath }) {
 
   const saveAsset = (event) => {
     event.preventDefault()
-    if (mode === 'add') {
-      setAssets((current) => [...current, draft])
+    const nextAssets = mode === 'add'
+      ? [...assets, draft]
+      : assets.map((asset) => asset.id === selectedId ? draft : asset)
+
+    try {
+      saveEquipment(nextAssets)
+      setAssets(nextAssets)
       setSelectedId(draft.id)
       setMode('detail')
-    } else {
-      setAssets((current) => current.map((asset) => asset.id === selectedId ? draft : asset))
-      setMode('detail')
+      setSaveError('')
+    } catch (error) {
+      console.error('Unable to save equipment.', error)
+      setSaveError('Could not save this asset. Please try again.')
     }
   }
 
@@ -58,7 +71,7 @@ function ManageEquipment({ setPath }) {
             <article><span>Under Maintenance</span><strong>{assets.filter((asset) => asset.status === 'Under Maintenance').length}</strong><small>Currently being serviced</small></article>
             <article><span>Out of Service</span><strong>{assets.filter((asset) => asset.status === 'Out of Service').length}</strong><small>Not available</small></article>
           </div>
-          <section className="admin-panel">
+          <section className="admin-panel asset-inventory-panel">
             <div className="page-toolbar">
               <div><h2>Asset List</h2><p>Manage and view all equipment and assets in the system</p></div>
               <button className="primary-action" onClick={startAdd}>Add New Equipment</button>
@@ -97,16 +110,22 @@ function ManageEquipment({ setPath }) {
               <label>Equipment name * <input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required /></label>
               <label>Category * <select value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })}><option>Computer Equipment</option><option>Networking Equipment</option><option>Presentation Equipment</option><option>Printing Equipment</option><option>Storage Device</option></select></label>
               <label>Asset date * <input type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} required /></label>
-              <label>Department / Location * <select value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} required><option value="">Select location</option><option>BSIT Department / Faculty</option><option>Computer Laboratory 1</option><option>Computer Laboratory 2</option><option>Computer Laboratory 3</option><option>Office</option></select></label>
+              <label>Department * <select value={draft.department} onChange={(event) => setDraft({ ...draft, department: event.target.value })} required><option value="">Select department</option>{departments.map(({ code, name }) => <option key={code} value={code}>{code} — {name}</option>)}</select></label>
+              <label>Location * <select value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} required><option value="">Select location</option><option>BSIT Department / Faculty</option><option>Computer Laboratory 1</option><option>Computer Laboratory 2</option><option>Computer Laboratory 3</option><option>Office</option></select></label>
               <label>Condition * <select value={draft.condition} onChange={(event) => setDraft({ ...draft, condition: event.target.value })} required><option value="">Select condition</option><option>Good / Working</option><option>Fair</option><option>Needs Repair</option></select></label>
-              <label>Acquisition cost (₱) * <input type="number" min="0" value={draft.cost} onChange={(event) => setDraft({ ...draft, cost: event.target.value })} required /></label>
+              <label>Original cost (₱) * <input type="number" min="0" value={draft.cost} onChange={(event) => setDraft({ ...draft, cost: event.target.value })} required /></label>
+              <label>Acquisition date <input type="date" value={draft.acquisitionDate || ''} onChange={(event) => setDraft({ ...draft, acquisitionDate: event.target.value })} /></label>
+              <label>Useful life (years) <input type="number" min="1" step="1" value={draft.usefulLifeYears || ''} onChange={(event) => setDraft({ ...draft, usefulLifeYears: event.target.value })} /></label>
+              <label>Residual value (₱) <input type="number" min="0" value={draft.residualValue || ''} onChange={(event) => setDraft({ ...draft, residualValue: event.target.value })} /></label>
+              <label>Depreciation method <select value={draft.depreciationMethod || ''} onChange={(event) => setDraft({ ...draft, depreciationMethod: event.target.value })}><option value="">Not selected</option><option>Straight-line</option><option>Declining balance</option><option>Units of production</option></select></label>
               <label>Availability status <select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })}><option>Available</option><option>Under Maintenance</option><option>Out of Service</option></select></label>
               <label>Model (optional) <input value={draft.model || ''} onChange={(event) => setDraft({ ...draft, model: event.target.value })} /></label>
               <label>Serial number (optional) <input value={draft.serial || ''} onChange={(event) => setDraft({ ...draft, serial: event.target.value })} /></label>
               <label>Warranty expiry (if covered) <input type="date" value={draft.warrantyExpiry || ''} onChange={(event) => setDraft({ ...draft, warrantyExpiry: event.target.value })} /></label>
               <label>Warranty coverage <select value={draft.warranty || ''} onChange={(event) => setDraft({ ...draft, warranty: event.target.value })}><option value="">Select coverage / No warranty / Unknown</option><option>1 year</option><option>2 years</option><option>No warranty</option><option>Unknown</option></select></label>
             </div>
-            <p className="form-note">Required fields: complete the condition, cost, location, and asset information before saving.</p>
+            <p className="form-note">Depreciation details are optional until verified. Financial calculations are not made by this form.</p>
+            {saveError && <p className="save-error" role="alert">{saveError}</p>}
             <div className="form-actions"><button type="button" className="secondary-action" onClick={() => setMode(selected ? 'detail' : 'list')}>Cancel</button><button className="primary-action" type="submit">{mode === 'add' ? 'Save Equipment' : 'Save Changes'}</button></div>
           </form>
         </section>
@@ -118,9 +137,11 @@ function ManageEquipment({ setPath }) {
             <div className="page-toolbar"><div><h2>{selected.name}</h2><p>Asset Inventory / Staff asset reference / {selected.id}</p></div><button className="secondary-action" onClick={() => setMode('list')}>← Back</button></div>
             <div className="detail-pairs">
               <div><span>Staff asset tag</span><strong>{selected.id}</strong></div><div><span>Category</span><strong>{selected.category}</strong></div>
-              <div><span>Department / location</span><strong>{selected.location}</strong></div><div><span>Recorded condition</span><strong>{selected.condition}</strong></div>
+              <div><span>Department</span><strong>{selected.department || 'Not assigned'}</strong></div><div><span>Location</span><strong>{selected.location}</strong></div><div><span>Recorded condition</span><strong>{selected.condition}</strong></div>
               <div><span>Model</span><strong>{selected.model || 'Not recorded'}</strong></div><div><span>Serial number</span><strong>{selected.serial || 'Not recorded'}</strong></div>
               <div><span>Acquisition cost</span><strong>₱{Number(selected.cost).toLocaleString()}</strong></div><div><span>Availability</span><strong>{selected.status}</strong></div>
+              <div><span>Acquisition date</span><strong>{selected.acquisitionDate || 'Not recorded'}</strong></div><div><span>Useful life</span><strong>{selected.usefulLifeYears ? `${selected.usefulLifeYears} years` : 'Not recorded'}</strong></div>
+              <div><span>Residual value</span><strong>{selected.residualValue !== '' && selected.residualValue != null ? `₱${Number(selected.residualValue).toLocaleString()}` : 'Not recorded'}</strong></div><div><span>Depreciation method</span><strong>{selected.depreciationMethod || 'Not recorded'}</strong></div>
             </div>
             <div className="action-row"><button className="primary-action" onClick={() => startEdit(selected)}>Edit Asset</button><button className="secondary-action" onClick={() => setShowDelete(true)}>Remove Asset</button></div>
           </section>
