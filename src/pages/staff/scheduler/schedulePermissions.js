@@ -3,11 +3,43 @@ import { initialUsers } from '../../admin/adminData.jsx'
 import { getCurrentUser } from '../../auth/localAuth.js'
 
 export function normalizeSchedulerRole(role) {
-  const normalized = String(role || '').trim().toLowerCase()
-  if (['admin', 'administrator', 'superadmin'].includes(normalized)) return 'admin'
+  const normalized = String(role || '').trim().toLowerCase().replace(/[\s_-]/g, '')
+  if (normalized === 'superadmin') return 'superadmin'
+  if (['admin', 'administrator'].includes(normalized)) return 'admin'
   if (normalized === 'staff') return 'staff'
   if (normalized === 'viewer') return 'viewer'
   return null
+}
+
+const permissionMatrix = {
+  superadmin: {
+    canCreateSchedule: true,
+    canEditSchedule: true,
+    canDeleteSchedule: true,
+    canManageQuarterlyRules: true,
+    canUpdateStatus: true,
+  },
+  admin: {
+    canCreateSchedule: true,
+    canEditSchedule: true,
+    canDeleteSchedule: true,
+    canManageQuarterlyRules: false,
+    canUpdateStatus: true,
+  },
+  staff: {
+    canCreateSchedule: true,
+    canEditSchedule: false,
+    canDeleteSchedule: false,
+    canManageQuarterlyRules: false,
+    canUpdateStatus: false,
+  },
+  viewer: {
+    canCreateSchedule: false,
+    canEditSchedule: false,
+    canDeleteSchedule: false,
+    canManageQuarterlyRules: false,
+    canUpdateStatus: false,
+  },
 }
 
 export function getLocalAccounts() {
@@ -57,38 +89,52 @@ export function findAccountByName(name) {
   return getLocalAccounts().find((account) => account.name?.trim().toLowerCase() === normalizedName) || null
 }
 
-export function canCreateSchedule(role, type, frequency = 'manual') {
+export function getSchedulePermissions(role, schedule = null, actor = getScheduleActor(role), {
+  type = 'Inspection appointment',
+  frequency = 'manual',
+} = {}) {
   const normalizedRole = normalizeSchedulerRole(role)
-  if (normalizedRole === 'admin') return true
-  return normalizedRole === 'staff'
-    && String(type || '').toLowerCase().includes('inspect')
-    && frequency !== 'quarterly'
-}
-
-export function canEditSchedule(role, schedule, actor = getScheduleActor(role)) {
-  const normalizedRole = normalizeSchedulerRole(role)
-  if (normalizedRole === 'admin') return true
-  if (normalizedRole !== 'staff' || !schedule) return false
   const actorId = actor?.id
   const actorName = actor?.name?.trim().toLowerCase()
-  return Boolean(
+  const isAdmin = normalizedRole === 'admin' || normalizedRole === 'superadmin'
+  const isStaff = normalizedRole === 'staff'
+  const isCreatedByActor = Boolean(
+    schedule
+    && ((actorId && schedule.createdByUserId === actorId)
+      || (actorName && schedule.createdByName?.trim().toLowerCase() === actorName)),
+  )
+  const isAssignedToActor = Boolean(
+    schedule
     (actorId && (schedule.createdByUserId === actorId || schedule.assignedToUserId === actorId))
-    || (actorName && schedule.coordinator?.trim().toLowerCase() === actorName),
+      || (actorName && schedule.coordinator?.trim().toLowerCase() === actorName),
   )
+  const permissions = permissionMatrix[normalizedRole] || permissionMatrix.viewer
+
+  return {
+    canCreateSchedule: isAdmin || (
+      isStaff
+      && String(type || '').toLowerCase().includes('inspect')
+      && frequency !== 'quarterly'
+    ),
+    canEditSchedule: isAdmin || (isStaff && isAssignedToActor),
+    canDeleteSchedule: isAdmin || (isStaff && isCreatedByActor),
+    canManageQuarterlyRules: permissions.canManageQuarterlyRules,
+    canUpdateStatus: isAdmin || (isStaff && isAssignedToActor),
+  }
 }
 
-export function canCancelSchedule(role, schedule, actor = getScheduleActor(role)) {
-  const normalizedRole = normalizeSchedulerRole(role)
-  if (normalizedRole === 'admin') return true
-  if (normalizedRole !== 'staff' || !schedule) return false
-  const actorId = actor?.id
-  const actorName = actor?.name?.trim().toLowerCase()
-  return Boolean(
-    (actorId && schedule.createdByUserId === actorId)
-    || (actorName && schedule.createdByName?.trim().toLowerCase() === actorName),
-  )
+export function canCreateSchedule(role, type, frequency = 'manual') {
+  return getSchedulePermissions(role, null, undefined, { type, frequency }).canCreateSchedule
+}
+
+export function canEditSchedule(role, schedule, actor) {
+  return getSchedulePermissions(role, schedule, actor).canEditSchedule
+}
+
+export function canCancelSchedule(role, schedule, actor) {
+  return getSchedulePermissions(role, schedule, actor).canDeleteSchedule
 }
 
 export function canManageQuarterlySeries(role) {
-  return normalizeSchedulerRole(role) === 'admin'
+  return getSchedulePermissions(role).canManageQuarterlyRules
 }
