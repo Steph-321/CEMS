@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import EquipmentUpdateButton from './EquipmentUpdateButton.jsx'
-import { getStaffEquipment } from './staffMaintenance.js'
 import { useStaffData } from './useStaffData.js'
 import { getStatusStyle, STATUS_CONFIG } from './staffStatusConfig.js'
 import { getAssetsNeedingInspection, inventoryHealthFilterStorageKey } from './equipmentHealth.js'
@@ -69,8 +68,7 @@ function compareEquipment(first, second, sortMode) {
     : dateDifference
 }
 
-function downloadEquipmentLogs() {
-  const equipmentList = getStaffEquipment()
+function downloadEquipmentLogs(equipmentList) {
   const escapeCsv = (value) => {
     const text = value == null ? '' : String(value)
     const safeText = /^[\s]*[=+@-]/.test(text) ? `'${text}` : text
@@ -91,8 +89,7 @@ function downloadEquipmentLogs() {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function printEquipmentLogs() {
-  const equipmentList = getStaffEquipment()
+function printEquipmentLogs(equipmentList) {
   const printWindow = window.open('', '_blank')
   if (!printWindow) {
     window.alert('Allow pop-ups for this site to open the PDF-ready equipment report.')
@@ -152,7 +149,7 @@ function Inventory({ setPath }) {
   const [selectedLocation, setSelectedLocation] = useState('All')
   const [sortMode, setSortMode] = useState('recent')
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [expandedLocations, setExpandedLocations] = useState({ 'Computer Laboratory 1': true })
+  const [expandedLocations, setExpandedLocations] = useState({})
   const [expandedAsset, setExpandedAsset] = useState(null)
 
   const availableCount = equipmentList.filter((asset) => asset.status === 'Available').length
@@ -259,9 +256,8 @@ function Inventory({ setPath }) {
           <div className="staff-inventory-hero-content">
             <span className="staff-inventory-hero-icon"><StaffIcon name="computer" /></span>
             <div>
-              <small>CTU CAMPUS · INVENTORY</small>
               <h1>Equipment</h1>
-              <span>Browse and update campus equipment.</span>
+              <span>Everything registered to your department, by room.</span>
             </div>
           </div>
         </section>
@@ -363,13 +359,13 @@ function Inventory({ setPath }) {
         <div className="staff-inventory-export-actions" aria-label="Export all equipment logs">
           <span>{equipmentList.length} equipment records</span>
           <div>
-            <button type="button" className="staff-inventory-export-button" onClick={downloadEquipmentLogs}>
+            <button type="button" className="staff-inventory-export-button" onClick={() => downloadEquipmentLogs(equipmentList)}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" />
               </svg>
               CSV
             </button>
-            <button type="button" className="staff-inventory-export-button pdf" onClick={printEquipmentLogs}>
+            <button type="button" className="staff-inventory-export-button pdf" onClick={() => printEquipmentLogs(equipmentList)}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M7 3h7l5 5v13H7zM14 3v5h5M9 14h8M9 17h8" />
               </svg>
@@ -407,8 +403,8 @@ function Inventory({ setPath }) {
                       <small>{items.length} registered · {categoryEntries.length} {categoryEntries.length === 1 ? 'category' : 'categories'}</small>
                       <span className="staff-inventory-location-status">
                         <span>{usableInGroup} usable</span>
-                        {maintenanceInGroup > 0 && <span>{maintenanceInGroup} maint.</span>}
-                        {issuesInGroup > 0 && <span>{issuesInGroup} issues</span>}
+                        {maintenanceInGroup > 0 && <span>{maintenanceInGroup} under maintenance</span>}
+                        {issuesInGroup > 0 && <span>{issuesInGroup} {issuesInGroup === 1 ? 'issue' : 'issues'}</span>}
                       </span>
                     </span>
                     <span className={`staff-inventory-collapse ${expanded ? 'expanded' : ''}`} aria-hidden="true">⌄</span>

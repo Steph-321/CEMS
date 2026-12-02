@@ -14,6 +14,8 @@ import {
   scheduleStorageKey,
 } from './scheduler/scheduleNotifications.js'
 import { getScheduleActor, useSchedulerRole } from './scheduler/schedulePermissions.js'
+import { useStaffData } from './useStaffData.js'
+import { getCurrentUser } from '../auth/localAuth.js'
 
 export function StaffIcon({ name }) {
   const icons = {
@@ -26,12 +28,17 @@ export function StaffIcon({ name }) {
     scan: <><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z" /><path d="M6.5 6.5h2v2h-2zM15.5 6.5h2v2h-2zM6.5 15.5h2v2h-2zM14 14h2v2h-2zM18 14v2M14 18h2M18 18h2v2h-2z" /></>,
     search: <><circle cx="10.8" cy="10.8" r="6.3" /><path d="m16 16 4.5 4.5" /></>,
     filter: <><path d="M4 6h16M7 12h10M10 18h4" /><circle cx="8" cy="6" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="12" cy="18" r="1.5" /></>,
+    tasks: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7" /></>,
   }
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icons[name]}</svg>
 }
 
-function StaffLayout({ setPath, activePath, children, onContentScroll, floatingAction }) {
+function StaffLayout({ setPath, activePath, children }) {
   const { role } = useSchedulerRole()
+  const { tasks, online, error: dataError, refresh } = useStaffData()
+  const assignedToMe = tasks.filter((task) => task.actionable)
+  const me = getCurrentUser()
+  const initials = (me?.name || 'S').split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()
   const [notifications, setNotifications] = useState(readScheduleNotifications)
   const [notificationFilter, setNotificationFilter] = useState('All')
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false)
@@ -48,6 +55,10 @@ function StaffLayout({ setPath, activePath, children, onContentScroll, floatingA
     .filter((notification) => notificationFilter === 'All' || notification.type === notificationFilter.toLowerCase())
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt)), [notifications, notificationFilter, role, actor])
   const unreadCount = visibleNotifications.filter((notification) => !notification.read).length
+  const bellCount = unreadCount + assignedToMe.length
+
+  // Fresh equipment and requests each time a staff screen opens (also covers the first screen after sign-in).
+  useEffect(() => { window.dispatchEvent(new Event('cems-staff-data-change')) }, [])
 
   useEffect(() => {
     let evaluating = false
@@ -152,32 +163,32 @@ function StaffLayout({ setPath, activePath, children, onContentScroll, floatingA
       <div className="staff-dashboard">
         <header className="staff-dashboard-header">
           <div className="staff-brand staff-header-brand">
-            <img src={seal} alt="CTU emblem" />
-            <span>Campus Equipment<strong>Management System</strong></span>
+            <img src={seal} alt="Campus seal" />
+            <strong>CEMS</strong>
           </div>
           <div className="staff-header-actions">
-            <span className="staff-portal-label">STAFF PORTAL</span>
             <button
               type="button"
               className={`staff-notification-button${notificationCenterOpen ? ' active' : ''}`}
-              aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
+              aria-label={`Notifications${bellCount ? `, ${bellCount} new` : ''}`}
               aria-expanded={notificationCenterOpen}
               onClick={() => setNotificationCenterOpen((open) => !open)}
             >
               <StaffIcon name="bell" />
-              {unreadCount > 0 && <span className="staff-notification-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+              {bellCount > 0 && <span className="staff-notification-badge">{bellCount > 99 ? '99+' : bellCount}</span>}
             </button>
+            <button type="button" className={`staff-header-avatar${activePath === 'profile' ? ' active' : ''}`} aria-label="My profile" aria-current={activePath === 'profile' ? 'page' : undefined} onClick={() => navigate('/staff/profile')}>{initials}</button>
           </div>
         </header>
 
-        <main
-          className="staff-notifications"
-          onScroll={onContentScroll}
-        >
+        <main className="staff-notifications">
+          {!online ? (
+            <p className="staff-connection-banner" role="status">You are offline. You can look things up, but reports send only when you have signal.</p>
+          ) : dataError ? (
+            <p className="staff-connection-banner error" role="alert">{dataError} <button type="button" onClick={refresh}>Try again</button></p>
+          ) : null}
           {children}
         </main>
-
-        {floatingAction}
 
         {notificationCenterOpen && (
           <div className="staff-notification-drawer-scrim" role="presentation" onMouseDown={(event) => {
@@ -185,9 +196,22 @@ function StaffLayout({ setPath, activePath, children, onContentScroll, floatingA
           }}>
             <section className="staff-notification-drawer" role="dialog" aria-modal="true" aria-labelledby="staff-notification-drawer-title">
               <header className="staff-notification-drawer-header">
-                <div><span className="staff-eyebrow">SCHEDULE UPDATES</span><h2 id="staff-notification-drawer-title">Notification Center</h2></div>
+                <h2 id="staff-notification-drawer-title">Notifications</h2>
                 <button type="button" aria-label="Close notifications" onClick={() => setNotificationCenterOpen(false)}>×</button>
               </header>
+              {assignedToMe.length > 0 && (
+                <div className="staff-notification-assigned">
+                  <h3>Assigned to you</h3>
+                  {assignedToMe.map((task) => (
+                    <button type="button" key={task.id} className="staff-notification-item-main" onClick={() => { setNotificationCenterOpen(false); navigate(`/staff/notifications/${task.id}`) }}>
+                      <span className="staff-notification-item-type">{task.severity} priority</span>
+                      <strong>{task.asset} · {task.issue}</strong>
+                      <span>{task.id} · {task.location || task.assetId}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <h3 className="staff-notification-section-title">Schedule updates</h3>
               <div className="staff-notification-filter-list" role="group" aria-label="Filter notifications">
                 {['All', 'Upcoming', 'Changes', 'Overdue'].map((filter) => (
                   <button
@@ -223,7 +247,7 @@ function StaffLayout({ setPath, activePath, children, onContentScroll, floatingA
                 )) : (
                   <div className="staff-notification-empty">
                     <StaffIcon name="bell" />
-                    <strong>No {notificationFilter === 'All' ? '' : notificationFilter.toLowerCase()} notifications</strong>
+                    <strong>{notificationFilter === 'All' ? 'No schedule updates' : `No ${notificationFilter.toLowerCase()} schedule updates`}</strong>
                     <span>Schedule reminders and updates will appear here.</span>
                   </div>
                 )}
@@ -244,12 +268,11 @@ function StaffLayout({ setPath, activePath, children, onContentScroll, floatingA
             <img src={seal} alt="" />
             <span>Campus Equipment<strong>Management System</strong></span>
           </div>
-          <span className="staff-nav-section-label">WORKSPACE</span>
-          <button type="button" className={activePath === 'dashboard' ? 'active' : ''} aria-label="Home" title="Home" aria-current={activePath === 'dashboard' ? 'page' : undefined} onClick={() => navigate('/staff/dashboard')}><span><StaffIcon name="home" /></span><small>Home</small></button>
-          <button type="button" className={activePath === 'inventory' ? 'active' : ''} aria-label="Inventory" title="Inventory" aria-current={activePath === 'inventory' ? 'page' : undefined} onClick={() => navigate('/staff/inventory')}><span><StaffIcon name="inventory" /></span><small>Inventory</small></button>
-          <button type="button" className={`staff-nav-add ${activePath === 'scan' ? 'active' : ''}`} aria-label="Scan equipment" title="Scan equipment" aria-current={activePath === 'scan' ? 'page' : undefined} onClick={() => navigate('/staff/scan')}><span><StaffIcon name="scan" /></span><small>Scan</small></button>
-          <button type="button" className={activePath === 'calendar' ? 'active' : ''} aria-label="Calendar" title="Calendar" aria-current={activePath === 'calendar' ? 'page' : undefined} onClick={() => navigate('/staff/calendar')}><span><StaffIcon name="calendar" /></span><small>Calendar</small></button>
-          <button type="button" className={activePath === 'profile' ? 'active' : ''} aria-label="Profile" title="Profile" aria-current={activePath === 'profile' ? 'page' : undefined} onClick={() => navigate('/staff/profile')}><span><StaffIcon name="profile" /></span><small>Profile</small></button>
+          <button type="button" className={activePath === 'dashboard' ? 'active' : ''} aria-current={activePath === 'dashboard' ? 'page' : undefined} onClick={() => navigate('/staff/dashboard')}><span><StaffIcon name="home" /></span><small>Home</small></button>
+          <button type="button" className={activePath === 'inventory' ? 'active' : ''} aria-current={activePath === 'inventory' ? 'page' : undefined} onClick={() => navigate('/staff/inventory')}><span><StaffIcon name="inventory" /></span><small>Inventory</small></button>
+          <button type="button" className={`staff-nav-add ${activePath === 'scan' ? 'active' : ''}`} aria-current={activePath === 'scan' ? 'page' : undefined} onClick={() => navigate('/staff/scan')}><span><StaffIcon name="scan" /></span><small>Scan</small></button>
+          <button type="button" className={activePath === 'notifications' ? 'active' : ''} aria-current={activePath === 'notifications' ? 'page' : undefined} onClick={() => navigate('/staff/notifications')}><span><StaffIcon name="tasks" />{assignedToMe.length > 0 && <b className="staff-nav-count">{assignedToMe.length}</b>}</span><small>Tasks</small></button>
+          <button type="button" className={activePath === 'calendar' ? 'active' : ''} aria-current={activePath === 'calendar' ? 'page' : undefined} onClick={() => navigate('/staff/calendar')}><span><StaffIcon name="calendar" /></span><small>Calendar</small></button>
         </nav>
       </div>
     </div>

@@ -138,7 +138,7 @@ function Calendar({ setPath }) {
     || (createInspectionOnMount
       ? dateKey(new Date())
       : firstScheduleDate && !isPastDate(firstScheduleDate) ? firstScheduleDate : dateKey(new Date()))
-  const [view, setView] = useState('Month')
+  const [view, setView] = useState(() => (window.matchMedia('(max-width: 600px)').matches ? 'Agenda' : 'Month'))
   const todayIsoString = dateKey(new Date())
   const [month, setMonth] = useState(() => {
     const seedDate = parseDate(initialCalendarDate)
@@ -672,15 +672,11 @@ function Calendar({ setPath }) {
                 <span aria-hidden="true">+</span> New schedule
               </button>
             )}
-            <button
-              type="button"
-              className="staff-schedule-create-button"
-              disabled={!canManageQuarterlyRules}
-              title={canManageQuarterlyRules ? 'Configure quarterly schedule rules' : 'Only Super Admin can manage global quarterly rules'}
-              onClick={() => setQuarterlyRuleOpen(true)}
-            >
-              Quarterly rules
-            </button>
+            {canManageQuarterlyRules && (
+              <button type="button" className="staff-schedule-create-button" onClick={() => setQuarterlyRuleOpen(true)}>
+                Quarterly rules
+              </button>
+            )}
           </div>
 
           <div className="staff-schedule-layout">

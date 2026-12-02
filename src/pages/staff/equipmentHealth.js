@@ -3,7 +3,7 @@ import { dateKey, isInspectionSchedule } from './scheduler/scheduleDateUtils.js'
 export const inventoryHealthFilterStorageKey = 'cems-inventory-health-filter'
 
 export const equipmentHealthCategories = [
-  { label: 'Operational', filter: 'Available', color: '#16a34a' },
+  { label: 'Usable', filter: 'Available', color: '#16a34a' },
   { label: 'Under Maintenance', filter: 'Under Maintenance', color: '#d97706' },
   { label: 'Needs Inspection', filter: 'Needs Inspection', color: '#e11d48' },
   { label: 'Out of Service', filter: 'Out of Service', color: '#64748b' },
@@ -34,7 +34,7 @@ export function getAssetHealthCategory(asset, needsInspectionIds) {
   if (asset.status === 'Out of Service') return 'Out of Service'
   if (asset.status === 'Under Maintenance') return 'Under Maintenance'
   if (needsInspectionIds.has(asset.id)) return 'Needs Inspection'
-  if (asset.status === 'Available') return 'Operational'
+  if (asset.status === 'Available') return 'Usable'
   return null
 }
 

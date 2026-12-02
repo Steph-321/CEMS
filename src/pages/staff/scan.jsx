@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
-import { createStaffTicket } from './staffMaintenance.js'
 import { useStaffData } from './useStaffData.js'
+import { STATUS_CONFIG } from './staffStatusConfig.js'
 
 const severityOptions = ['Low', 'Medium', 'High', 'Critical']
 const reportTransitionDuration = 300
@@ -20,7 +20,8 @@ function equipmentTypeLabel(asset) {
 }
 
 function Scan({ setPath }) {
-  const { assets: equipmentList } = useStaffData()
+  const { assets: equipmentList, createTask } = useStaffData()
+  const [prefillCode] = useState(() => sessionStorage.getItem('cems-scan-report-asset') || '')
   const [manualReportOnMount] = useState(() => sessionStorage.getItem('cems-scan-open-report') === 'true')
   const videoRef = useRef(null)
   const reportPanelRef = useRef(null)
@@ -28,7 +29,7 @@ function Scan({ setPath }) {
   const reportScrollTopRef = useRef(0)
   const scannerControlsRef = useRef(null)
   const scanSessionRef = useRef(0)
-  const scrollPositionRef = useRef(0)
+  const lastReadRef = useRef({ code: '', at: 0 })
   const [assetTag, setAssetTag] = useState('')
   const [asset, setAsset] = useState(null)
   const [lookupMessage, setLookupMessage] = useState('')
@@ -37,14 +38,12 @@ function Scan({ setPath }) {
   const [reportClosing, setReportClosing] = useState(false)
   const [cameraState, setCameraState] = useState('idle')
   const [cameraMessage, setCameraMessage] = useState('')
-  const [floatingButtonVisible, setFloatingButtonVisible] = useState(true)
-  const [assetName, setAssetName] = useState('')
   const [issue, setIssue] = useState('Hardware Failure')
   const [severity, setSeverity] = useState('Medium')
   const [description, setDescription] = useState('')
   const [additionalDetails, setAdditionalDetails] = useState('')
   const [additionalOpen, setAdditionalOpen] = useState(false)
-  const [attachmentName, setAttachmentName] = useState('')
+  const [sending, setSending] = useState(false)
   const [reportError, setReportError] = useState('')
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [activeSuggestion, setActiveSuggestion] = useState(-1)
@@ -52,22 +51,6 @@ function Scan({ setPath }) {
   const serialSuggestions = assetTag.trim()
     ? equipmentList.filter((item) => item.serial?.toLowerCase().includes(assetTag.trim().toLowerCase()))
     : []
-
-  const updateFloatingButtonVisibility = useCallback((scrollTop) => {
-    const previousPosition = scrollPositionRef.current
-    if (scrollTop <= 0 || scrollTop < previousPosition - 2) {
-      setFloatingButtonVisible(true)
-    } else if (scrollTop > previousPosition + 2) {
-      setFloatingButtonVisible(false)
-    }
-    scrollPositionRef.current = scrollTop
-  }, [])
-
-  useEffect(() => {
-    const handleWindowScroll = () => updateFloatingButtonVisibility(window.scrollY)
-    window.addEventListener('scroll', handleWindowScroll, { passive: true })
-    return () => window.removeEventListener('scroll', handleWindowScroll)
-  }, [updateFloatingButtonVisibility])
 
   useEffect(() => {
     if (manualReportOnMount) sessionStorage.removeItem('cems-scan-open-report')
@@ -89,14 +72,24 @@ function Scan({ setPath }) {
     })
   }, [reportOpen])
 
-  const handleContentScroll = (event) => {
-    updateFloatingButtonVisibility(event.currentTarget.scrollTop)
-  }
-
   const navigate = (path) => {
     window.history.pushState({}, '', path)
     setPath(path)
   }
+
+  // "Report a problem" from Inventory opens this screen with that item chosen (applied once the inventory has loaded).
+  const [prefillDone, setPrefillDone] = useState(!prefillCode)
+  if (!prefillDone && equipmentList.length) {
+    setPrefillDone(true)
+    const match = findEquipment(prefillCode, equipmentList)
+    if (match) {
+      setAsset(match)
+      setAssetTag(match.id)
+      setReportMounted(true)
+      setReportOpen(true)
+    }
+  }
+  useEffect(() => { if (prefillCode) sessionStorage.removeItem('cems-scan-report-asset') }, [prefillCode])
 
   const openReport = () => {
     if (reportCloseTimeoutRef.current !== null) {
@@ -130,19 +123,19 @@ function Scan({ setPath }) {
     }, reportTransitionDuration)
   }
 
-  const applyScannedCode = (value) => {
+  const applyScannedCode = (value, keepScanning = false) => {
     const code = value.trim()
     const match = findEquipment(code, equipmentList)
     setAsset(match || null)
-    setAssetName(match?.name || '')
     setAssetTag(match?.id || code)
     setLookupMessage(match
-      ? `${match.name} identified in ${match.location}.`
-      : 'QR code scanned. Add the equipment name and confirm the asset tag below.')
-    openReport()
+      ? `${match.name} found in ${match.location}.`
+      : `Label “${code}” is not in your department's inventory. Scan again, or ask your administrator to register it.`)
     setReportError('')
-    setCameraState('detected')
-    setCameraMessage('QR code detected. Confirm the equipment details below.')
+    setCameraState(keepScanning ? 'scanning' : 'detected')
+    setCameraMessage(match
+      ? keepScanning ? `${match.name} found. Keep scanning the next label, or choose an action below.` : 'Item found. Choose what to do below.'
+      : `Read “${code}”, but no item matches it.`)
   }
 
   const startCamera = async () => {
@@ -170,10 +163,12 @@ function Scan({ setPath }) {
           }
 
           if (result) {
-            scanSessionRef.current += 1
-            callbackControls?.stop()
-            scannerControlsRef.current = null
-            applyScannedCode(result.getText())
+            const code = result.getText()
+            const last = lastReadRef.current
+            if (code === last.code && Date.now() - last.at < 2500) return
+            lastReadRef.current = { code, at: Date.now() }
+            navigator.vibrate?.(60)
+            applyScannedCode(code, true)
           } else if (error && !['NotFoundException', 'ChecksumException', 'FormatException'].includes(error.name)) {
             scanSessionRef.current += 1
             callbackControls?.stop()
@@ -217,19 +212,6 @@ function Scan({ setPath }) {
     setCameraMessage('')
   }
 
-  const toggleManualReport = () => {
-    if (reportOpen) {
-      closeReport()
-      return
-    }
-    setAsset(null)
-    setAssetName('')
-    setAssetTag('')
-    setLookupMessage('')
-    setReportError('')
-    openReport()
-  }
-
   const lookupAsset = (event) => {
     event.preventDefault()
     const query = assetTag.trim()
@@ -240,12 +222,10 @@ function Scan({ setPath }) {
 
     const match = findEquipment(query, equipmentList)
     setAsset(match || null)
-    setAssetName(match?.name || '')
     setAssetTag(match?.id || query)
     setLookupMessage(match
       ? `${match.name} found in ${match.location}.`
-      : `No equipment found for “${query}”. Enter the equipment details below.`)
-    openReport()
+      : `No item matches “${query}” in your department. Check the asset ID or serial number.`)
     setReportError('')
     setSuggestionsOpen(false)
   }
@@ -253,7 +233,6 @@ function Scan({ setPath }) {
   const chooseSuggestion = (suggestion) => {
     setAssetTag(suggestion.serial)
     setAsset(null)
-    setAssetName('')
     setLookupMessage('')
     setActiveSuggestion(-1)
     setSuggestionsOpen(false)
@@ -277,21 +256,22 @@ function Scan({ setPath }) {
     }
   }
 
-  const saveReport = (event) => {
+  const saveReport = async (event) => {
     event.preventDefault()
     setReportError('')
+    setSending(true)
     try {
-      const ticket = createStaffTicket({
-        asset: assetName,
-        assetId: assetTag,
+      const ticket = await createTask({
+        assetId: asset?.id || assetTag,
         issue,
         severity,
         description: [description.trim(), additionalDetails.trim()].filter(Boolean).join('\n\n'),
-        attachmentName,
       })
       navigate(`/staff/notifications/${ticket.id}`)
     } catch (error) {
-      setReportError(error instanceof Error ? error.message : 'The maintenance request could not be saved.')
+      setReportError(`${error instanceof Error ? error.message : 'The report could not be sent.'} Your entries are kept.`)
+    } finally {
+      setSending(false)
     }
   }
 
@@ -304,31 +284,13 @@ function Scan({ setPath }) {
     error: 'Camera unavailable',
   }[cameraState]
   const cameraDescription = cameraMessage || 'Allow camera access, then point your camera at an equipment QR code.'
-  const fabClosing = reportMounted && !reportOpen
-  const fabVisible = floatingButtonVisible || reportMounted
-  const floatingAction = (
-    <button
-      type="button"
-      className={`staff-scan-fab ${fabVisible ? 'visible' : 'hidden'} ${reportOpen ? 'open' : ''} ${fabClosing ? 'closing' : ''}`}
-      aria-label={reportOpen ? 'Close report details' : 'Add equipment manually'}
-      aria-expanded={reportOpen}
-      aria-hidden={!fabVisible}
-      tabIndex={fabVisible ? 0 : -1}
-      onClick={toggleManualReport}
-    >
-      <span aria-hidden="true">+</span>
-    </button>
-  )
-
   return (
     <StaffLayout
       setPath={setPath}
       activePath="scan"
-      onContentScroll={handleContentScroll}
-      floatingAction={floatingAction}
     >
       <div className="staff-view-heading">
-        <div><span className="staff-eyebrow">EQUIPMENT SUPPORT</span><h1>Scan equipment</h1><p>Find an asset, then log a maintenance request.</p></div>
+        <div><h1>Scan equipment</h1><p>Scan a label or type an asset ID to see the item.</p></div>
       </div>
 
       <section className="staff-scan-camera-card" aria-label="QR code scanner">
@@ -350,7 +312,6 @@ function Scan({ setPath }) {
           )}
         </div>
         <div className="staff-scan-camera-copy">
-          <span className="staff-eyebrow">LIVE QR SCAN</span>
           <h2>{cameraTitle}</h2>
           <p role={cameraState === 'error' ? 'alert' : 'status'}>{cameraDescription}</p>
           <button
@@ -437,7 +398,11 @@ function Scan({ setPath }) {
         <section className="staff-scan-asset-card" aria-label="Equipment found">
           <span className="staff-scan-asset-icon"><StaffIcon name="computer" /></span>
           <div><strong>{asset.name}</strong><small>{asset.id} · {asset.location}</small></div>
-          <span className={`staff-inventory-status status-${asset.status.toLowerCase().replaceAll(' ', '-')}`}>{asset.status}</span>
+          <span className={`staff-inventory-status status-${asset.status.toLowerCase().replaceAll(' ', '-')}`}>{STATUS_CONFIG[asset.status]?.label || asset.status}</span>
+          <div className="staff-scan-asset-actions">
+            <button type="button" className="staff-scan-asset-primary" onClick={openReport}>Report a problem</button>
+            <button type="button" className="staff-scan-asset-secondary" onClick={() => navigate(`/staff/inventory/${asset.id}`)}>Item log</button>
+          </div>
         </section>
       )}
 
@@ -453,12 +418,11 @@ function Scan({ setPath }) {
             <div className="staff-scan-form-heading">
               <span><strong>Report details</strong><small>Required fields are marked with *</small></span>
             </div>
-            <label>Equipment name *
-              <input value={assetName} onChange={(event) => setAssetName(event.target.value)} placeholder="Enter equipment name" required />
-            </label>
-            <label>Asset tag
-              <input value={assetTag} onChange={(event) => setAssetTag(event.target.value)} placeholder="e.g. AST-001" />
-            </label>
+            {asset ? (
+              <p className="staff-scan-report-asset"><strong>{asset.name}</strong><small>{asset.id} · {asset.location}</small></p>
+            ) : (
+              <p className="staff-scan-error" role="alert">Look up or scan the item first. Reports can only be filed for registered equipment.</p>
+            )}
             <label>Issue category *
               <select value={issue} onChange={(event) => setIssue(event.target.value)}>
                 <option>Hardware Failure</option><option>Damage</option><option>Software Issue</option><option>Preventive Maintenance</option><option>Other</option>
@@ -487,12 +451,9 @@ function Scan({ setPath }) {
                 <textarea value={additionalDetails} onChange={(event) => setAdditionalDetails(event.target.value)} placeholder="Add any other useful information" />
               </label>
             )}
-            <label className="staff-scan-attachment">Photo capture / attachment
-              <input type="file" accept="image/*" capture="environment" onChange={(event) => setAttachmentName(event.target.files?.[0]?.name || '')} />
-              <small>{attachmentName ? `Selected: ${attachmentName} (file upload is not connected)` : 'Choose or capture an image; uploads require a connected service.'}</small>
-            </label>
             {reportError && <p className="staff-scan-error" role="alert">{reportError}</p>}
-            <button type="submit">Log Maintenance Request</button>
+            <button type="submit" disabled={!asset || sending}>{sending ? 'Sending…' : 'Send report'}</button>
+            <button type="button" className="staff-scan-more-details" onClick={closeReport}>Cancel</button>
             <button type="button" className="staff-scan-more-details" onClick={() => setAdditionalOpen((open) => !open)}>
               {additionalOpen ? 'Hide additional details' : 'Provide further details'}
             </button>

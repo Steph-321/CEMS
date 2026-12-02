@@ -1,110 +1,75 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useStaffData } from './useStaffData.js'
-import { normalizeStatus, STATUS_CONFIG } from './staffStatusConfig.js'
+import { getStatusStyle, normalizeStatus, STATUS_CONFIG } from './staffStatusConfig.js'
 
-function EquipmentUpdateButton({ asset, className, label = 'Update', onUpdated, relatedTasks, onOpenRepair }) {
-  const { updateAsset } = useStaffData()
+// Staff cannot change an item's status directly (only administrators can, through the API);
+// this sheet shows the item, its repair requests, and the actions staff can take.
+function go(path) {
+  window.history.pushState({}, '', path)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+}
+
+function EquipmentUpdateButton({ asset, className, label = 'Details', relatedTasks, onOpenRepair }) {
   const [isOpen, setIsOpen] = useState(false)
-  const [status, setStatus] = useState(asset.status)
-  const [condition, setCondition] = useState(asset.condition || '')
-  const [error, setError] = useState('')
+  const status = normalizeStatus(asset.status) || asset.status
 
-  const openEditor = () => {
-    setStatus(asset.status)
-    setCondition(asset.condition || '')
-    setError('')
-    setIsOpen(true)
-  }
-
-  const saveUpdate = (event) => {
-    event.preventDefault()
-    setError('')
-    try {
-      const normalizedStatus = normalizeStatus(status)
-      if (!normalizedStatus) throw new Error('Choose a valid equipment status.')
-      updateAsset(asset.id, { status: normalizedStatus, condition })
-      setIsOpen(false)
-      onUpdated?.()
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Equipment could not be updated.')
-    }
+  const reportProblem = () => {
+    sessionStorage.setItem('cems-scan-report-asset', asset.id)
+    go('/staff/scan')
   }
 
   return (
     <>
-      <button type="button" className={className} onClick={openEditor}>
+      <button type="button" className={className} onClick={() => setIsOpen(true)}>
         {label}
       </button>
       {isOpen && createPortal(
-        <div className="staff-inventory-update-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsOpen(false) }}>
-          <form className="staff-inventory-update-modal" role="dialog" aria-modal="true" aria-labelledby={`equipment-update-${asset.id}`} onSubmit={saveUpdate}>
-            <button type="button" className="staff-repair-modal-close" aria-label="Close update form" onClick={() => setIsOpen(false)}>×</button>
-            <span className="staff-eyebrow">INVENTORY UPDATE</span>
-            <h2 id={`equipment-update-${asset.id}`}>{asset.name}</h2>
+        <div className="staff-inventory-update-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsOpen(false) }} onKeyDown={(event) => { if (event.key === 'Escape') setIsOpen(false) }}>
+          <section className="staff-inventory-update-modal" role="dialog" aria-modal="true" aria-labelledby={`equipment-sheet-${asset.id}`}>
+            <button type="button" className="staff-repair-modal-close" aria-label="Close" onClick={() => setIsOpen(false)} autoFocus>×</button>
+            <h2 id={`equipment-sheet-${asset.id}`}>{asset.name}</h2>
             <p>{asset.id} · {asset.location}</p>
-            <label>Availability status
-              <select value={status} onChange={(event) => setStatus(event.target.value)}>
-                {Object.entries(STATUS_CONFIG).filter(([, config]) => config.assetAvailability).map(([configuredStatus]) => (
-                  <option key={configuredStatus}>{configuredStatus}</option>
-                ))}
-              </select>
-            </label>
-            <label>Condition
-              <select value={condition} onChange={(event) => setCondition(event.target.value)} required>
-                {[...new Set([asset.condition, 'Good / Working', 'Fair', 'Needs Repair', 'Unserviceable'].filter(Boolean))].map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-            </label>
+            <dl className="staff-item-sheet-facts">
+              <div><dt>Status</dt><dd><span className="staff-item-sheet-status" style={getStatusStyle(status)}>{STATUS_CONFIG[status]?.label || status}</span></dd></div>
+              <div><dt>Condition</dt><dd>{asset.condition || 'Not recorded'}</dd></div>
+            </dl>
+            <p className="staff-item-sheet-note">Your administrator updates the status. If something is wrong with this item, report a problem.</p>
+
             {relatedTasks && (
-              <section className="staff-inventory-update-repairs" aria-label="Staff repair details">
+              <section className="staff-inventory-update-repairs" aria-label="Repair requests for this item">
                 <div className="staff-inventory-update-repairs-heading">
-                  <span className="staff-eyebrow">STAFF REPAIR DETAILS</span>
-                  <small>{relatedTasks.length} linked {relatedTasks.length === 1 ? 'task' : 'tasks'}</small>
+                  <h3>Repair requests</h3>
+                  <small>{relatedTasks.length} {relatedTasks.length === 1 ? 'request' : 'requests'}</small>
                 </div>
                 {relatedTasks.length ? relatedTasks.map((task) => {
-                  const isUnassigned = task.status === 'Unassigned'
-                  const isFinal = ['Completed', 'Unserviceable'].includes(task.status)
+                  const taskStatus = normalizeStatus(task.status) || task.status
+                  const finished = ['For Review', 'Completed', 'Unserviceable'].includes(taskStatus)
+                  const canOpen = task.actionable || finished
                   return (
                     <article className="staff-inventory-update-repair" key={task.id}>
                       <div className="staff-inventory-update-repair-heading">
                         <strong>{task.id} · {task.issue}</strong>
-                        <span>{task.status}</span>
+                        <span>{STATUS_CONFIG[taskStatus]?.label || taskStatus}</span>
                       </div>
-                      <p>{task.description || 'No description supplied.'}</p>
-                      {isFinal && (
-                        <div className="staff-inventory-update-repair-summary">
-                          {task.repairSteps && <span>Steps: {task.repairSteps}</span>}
-                          {task.partsReplaced && <span>Parts: {task.partsReplaced}</span>}
-                          {task.repairCost && <span>Cost: ₱{task.repairCost}</span>}
-                          {task.unserviceableReason && <span>Assessment: {task.unserviceableReason}</span>}
-                        </div>
+                      <p>{task.description || 'No description given.'}</p>
+                      {canOpen ? (
+                        <button type="button" className="staff-inventory-update-repair-link" onClick={() => { setIsOpen(false); onOpenRepair?.(task.id) }}>
+                          {finished ? 'View repair' : 'Record repair'}<span aria-hidden="true">→</span>
+                        </button>
+                      ) : (
+                        <small className="staff-item-sheet-hint">{task.technician === 'Unassigned' ? 'Waiting for your administrator to assign it.' : `Assigned to ${task.technician}.`}</small>
                       )}
-                      <button
-                        type="button"
-                        className="staff-inventory-update-repair-link"
-                        disabled={isUnassigned}
-                        title={isUnassigned ? 'Assign this task before entering repair details.' : undefined}
-                        onClick={() => {
-                          setIsOpen(false)
-                          onOpenRepair?.(task.id)
-                        }}
-                      >
-                        {isUnassigned ? 'Repair not assigned' : isFinal ? 'View repair details' : 'Staff Repair Details'}
-                        {!isUnassigned && <span aria-hidden="true">→</span>}
-                      </button>
                     </article>
                   )
                 }) : (
-                  <p className="staff-inventory-update-repairs-empty">No maintenance tasks are linked to this asset.</p>
+                  <p className="staff-inventory-update-repairs-empty">No repair requests for this item.</p>
                 )}
               </section>
             )}
-            {error && <p className="staff-scan-error" role="alert">{error}</p>}
-            <button type="submit" className="staff-repair-primary">Save updates</button>
-            <button type="button" className="staff-repair-secondary" onClick={() => setIsOpen(false)}>Cancel</button>
-          </form>
+
+            <button type="button" className="staff-repair-primary" onClick={reportProblem}>Report a problem</button>
+            <button type="button" className="staff-repair-secondary" onClick={() => go(`/staff/inventory/${asset.id}`)}>Item log</button>
+          </section>
         </div>,
         document.body
       )}

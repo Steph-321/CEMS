@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { apiFetch } from '../../api/client.js'
+import { STATUS_CONFIG } from './staffStatusConfig.js'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import EquipmentUpdateButton from './EquipmentUpdateButton.jsx'
 import { useStaffData } from './useStaffData.js'
@@ -13,16 +15,34 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
   const [reason, setReason] = useState(task?.unserviceableReason || '')
   const [confirmation, setConfirmation] = useState('')
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [report, setReport] = useState(null)
+  const finished = ['For Review', 'Completed', 'Unserviceable'].includes(task?.status)
+
+  // The latest repair report for a finished request (steps, parts, cost), straight from the API.
+  useEffect(() => {
+    if (!finished || !task?.requestId) return undefined
+    let cancelled = false
+    apiFetch(`/maintenance/${task.requestId}`)
+      .then((detail) => {
+        if (cancelled) return
+        const reports = detail?.repairReports || []
+        setReport(reports.reduce((latest, item) => (!latest || item.maintenanceLogId > latest.maintenanceLogId ? item : latest), null))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [finished, task?.requestId])
 
   const navigate = (path) => {
     window.history.pushState({}, '', path)
     setPath(path)
   }
 
-  const saveOutcome = (status) => {
+  const saveOutcome = async (status) => {
     setError('')
+    setSaving(true)
     try {
-      updateTask(ticketId, {
+      await updateTask(ticketId, {
         status,
         repairSteps: steps.trim(),
         repairCost: cost.trim(),
@@ -33,7 +53,9 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
       setConfirmation('')
       navigate(`/staff/repair/${ticketId}/result`)
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Repair details could not be saved.')
+      setError(`${saveError instanceof Error ? saveError.message : 'Repair details could not be sent.'} Your entries are kept.`)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -57,7 +79,7 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
     )
   }
 
-  if (showResult && !['Completed', 'Unserviceable'].includes(task.status)) {
+  if (showResult && !finished) {
     return (
       <StaffLayout setPath={setPath} activePath="notifications">
         <section className="staff-repair-not-found">
@@ -69,47 +91,47 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
     )
   }
 
-  if (showResult || ['Completed', 'Unserviceable'].includes(task.status)) {
-    const unserviceable = task.status === 'Unserviceable'
+  if (showResult || finished) {
+    const pending = task.status === 'For Review'
+    const unserviceable = task.status === 'Unserviceable' || report?.maintenanceStatus === 'Unserviceable'
     return (
       <StaffLayout setPath={setPath} activePath="notifications">
         <div className="staff-repair-page">
           <button type="button" className="staff-report-back staff-repair-back" onClick={() => navigate(`/staff/notifications/${task.id}`)}>
-            <span aria-hidden="true">←</span> Task details
+            <span aria-hidden="true">←</span> Request details
           </button>
           <section className={`staff-repair-result ${unserviceable ? 'unserviceable' : 'completed'}`}>
             <span className="staff-repair-result-icon">{unserviceable ? '!' : '✓'}</span>
-            <span className="staff-eyebrow">{unserviceable ? 'OUT OF SERVICE' : 'POST-MAINTENANCE'}</span>
-            <h1>{unserviceable ? 'Asset marked unserviceable' : 'Repair documented'}</h1>
+            <h1>{pending ? 'Repair report sent for review' : unserviceable ? 'Item marked unserviceable' : 'Repair completed'}</h1>
             <p>{task.asset} · {task.assetId}</p>
             <span className={`staff-report-status-badge ${unserviceable ? 'unserviceable' : 'completed'}`}>
-              {unserviceable ? 'Unserviceable' : 'Repaired · Completed'}
+              {pending ? `Awaiting review · proposed ${unserviceable ? 'unserviceable' : 'repaired'}` : unserviceable ? 'Unserviceable' : 'Repaired · Completed'}
             </span>
           </section>
 
           <section className="staff-repair-result-card">
             <h2>{unserviceable ? 'Assessment details' : 'Repair details'}</h2>
-            {unserviceable && <div><span>Reason</span><strong>{task.unserviceableReason || 'No reason recorded.'}</strong></div>}
-            {!unserviceable && <div><span>Steps taken</span><strong>{task.repairSteps || 'Not recorded.'}</strong></div>}
-            {!unserviceable && <div><span>Parts replaced</span><strong>{task.partsReplaced || 'None recorded.'}</strong></div>}
-            <div><span>Repair cost</span><strong>{task.repairCost ? `₱${task.repairCost}` : 'Not recorded'}</strong></div>
+            {unserviceable && <div><span>Reason</span><strong>{report?.unserviceableReason || 'No reason recorded.'}</strong></div>}
+            {!unserviceable && <div><span>Steps taken</span><strong>{report?.repairSteps || report?.actionPerformed || 'Not recorded.'}</strong></div>}
+            {!unserviceable && <div><span>Parts replaced</span><strong>{report?.partsReplaced || 'None recorded.'}</strong></div>}
+            <div><span>Repair cost</span><strong>{report?.repairCost != null ? `₱${Number(report.repairCost).toLocaleString('en-PH', { minimumFractionDigits: 2 })}` : 'Not recorded'}</strong></div>
             <div><span>Assigned technician</span><strong>{task.technician}</strong></div>
-            <div><span>Recorded date</span><strong>{task.repairDate || task.updatedAt || task.date}</strong></div>
-            {equipment && <div><span>Asset availability</span><strong>{equipment.status}</strong></div>}
+            <div><span>Recorded date</span><strong>{report?.completedAt ? new Date(report.completedAt).toLocaleString() : task.date}</strong></div>
+            {equipment && <div><span>Item status</span><strong>{STATUS_CONFIG[equipment.status]?.label || equipment.status}</strong></div>}
           </section>
           {equipment && (
             <EquipmentUpdateButton
               asset={equipment}
               className="staff-repair-update-button"
-              label="Update asset"
+              label="Item details"
             />
           )}
 
           <p className="staff-repair-readonly-note">
-            This record is read-only. Any further work should be recorded as a new maintenance task.
+            {pending ? 'Your administrator reviews this report and closes the request.' : 'This record is read-only. Report a new problem if more work is needed.'}
           </p>
           <div className="staff-repair-result-actions">
-            <button type="button" className="staff-repair-primary" onClick={viewAsset}>View asset</button>
+            <button type="button" className="staff-repair-primary" onClick={viewAsset}>Item log</button>
             <button type="button" className="staff-repair-secondary" onClick={() => navigate('/staff/notifications')}>Back to tasks</button>
           </div>
         </div>
@@ -117,12 +139,12 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
     )
   }
 
-  if (task.status !== 'Assigned') {
+  if (!task.actionable) {
     return (
       <StaffLayout setPath={setPath} activePath="notifications">
         <section className="staff-repair-not-found">
-          <h1>Repair not assigned</h1>
-          <p>This task must be assigned to a technician before repair details can be submitted.</p>
+          <h1>{task.technician === 'Unassigned' ? 'Not assigned yet' : 'Assigned to someone else'}</h1>
+          <p>{task.technician === 'Unassigned' ? 'Your administrator assigns this repair before anyone records work on it.' : `Only ${task.technician} can record this repair.`}</p>
           <button type="button" onClick={() => navigate(`/staff/notifications/${task.id}`)}>Back to task</button>
         </section>
       </StaffLayout>
@@ -133,28 +155,28 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
     <StaffLayout setPath={setPath} activePath="notifications">
       <div className="staff-repair-page">
         <button type="button" className="staff-report-back staff-repair-back" onClick={() => navigate(`/staff/notifications/${task.id}`)}>
-          <span aria-hidden="true">←</span> Task issue details
+          <span aria-hidden="true">←</span> Request details
         </button>
         <div className="staff-view-heading staff-repair-heading">
-          <div><span className="staff-eyebrow">TASK ISSUE / REPAIR</span><h1>Repair details</h1><p>{task.id} · Assigned to {task.technician}</p></div>
+          <div><h1>Record repair</h1><p>{task.id} · Assigned to {task.technician}</p></div>
         </div>
 
         <section className="staff-repair-overview">
-          <div className="staff-repair-section-heading"><span>Task & issue overview</span><span className="staff-report-status-badge assigned">Assigned</span></div>
+          <div className="staff-repair-section-heading"><span>Request details</span><span className="staff-report-status-badge assigned">{STATUS_CONFIG[task.status]?.label || task.status}</span></div>
           <div className="staff-repair-overview-grid">
-            <div><span>Task ID</span><strong>{task.id}</strong></div>
+            <div><span>Request</span><strong>{task.id}</strong></div>
             <div><span>Asset tag</span><strong>{task.assetId}</strong></div>
             <div><span>Equipment</span><strong>{task.asset}</strong></div>
             <div><span>Issue / severity</span><strong>{task.issue} · {task.severity}</strong></div>
             <div><span>Assigned technician</span><strong>{task.technician}</strong></div>
             <div><span>Reported date</span><strong>{task.date}</strong></div>
-            {equipment && <div><span>Asset availability</span><strong>{equipment.status}</strong></div>}
+            {equipment && <div><span>Item status</span><strong>{STATUS_CONFIG[equipment.status]?.label || equipment.status}</strong></div>}
           </div>
           {equipment && (
             <EquipmentUpdateButton
               asset={equipment}
               className="staff-repair-update-button"
-              label="Update asset"
+              label="Item details"
             />
           )}
           {error && <p className="staff-scan-error" role="alert">{error}</p>}
@@ -197,17 +219,17 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
               ) : (
                 <label className="staff-repair-reason">Assessment reason *
                   <textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Explain why this asset cannot be repaired" required />
-                  <small>The asset will be marked out of service. The assessment becomes read-only after confirmation.</small>
+                  <small>Your administrator reviews this before the item is marked out of service.</small>
                 </label>
               )}
               {error && <p className="staff-scan-error" role="alert">{error}</p>}
               <button
                 type="button"
                 className="staff-repair-primary"
-                disabled={confirmation === 'Unserviceable' ? !reason.trim() : !steps.trim()}
+                disabled={saving || (confirmation === 'Unserviceable' ? !reason.trim() : !steps.trim())}
                 onClick={() => saveOutcome(confirmation)}
               >
-                {confirmation === 'Unserviceable' ? 'Yes, Mark Unserviceable' : 'Confirm Repair'}
+                {saving ? 'Sending…' : confirmation === 'Unserviceable' ? 'Send as unserviceable' : 'Send repair report'}
               </button>
               <button type="button" className="staff-repair-secondary" onClick={() => setConfirmation('')}>Keep editing</button>
             </section>
