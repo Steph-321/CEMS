@@ -1,59 +1,93 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import SuperAdminLayout from './superAdminLayout.jsx'
-import { readDepartments, saveDepartments } from './departmentData.js'
-import { readUsers } from './userData.js'
-
-function nextId(departments) {
-  const nums = departments
-    .map((d) => parseInt(d.id.replace('DEPT-', ''), 10))
-    .filter((n) => !isNaN(n))
-  return `DEPT-${String(Math.max(0, ...nums) + 1).padStart(3, '0')}`
-}
+import { apiFetch } from '../../api/client.js'
 
 const emptyDraft = { id: '', code: '', name: '', head: '', email: '', status: 'Active' }
 
+/** API department -> the shape this page displays. */
+function toView(department) {
+  return {
+    id: department.departmentId,
+    code: department.code,
+    name: department.name,
+    head: department.departmentHead || '',
+    email: department.contactEmail || '',
+    status: department.isArchived ? 'Archived' : department.isActive ? 'Active' : 'Inactive',
+  }
+}
+
+async function loadDepartments() {
+  const [departments, users] = await Promise.all([apiFetch('/department'), apiFetch('/users')])
+  return {
+    departments: departments.map(toView),
+    heads: users
+      .filter((user) => user.role === 'Administrator')
+      .sort((first, second) => first.fullName.localeCompare(second.fullName)),
+  }
+}
+
 function Departments({ setPath }) {
-  const [departments, setDepartments] = useState(readDepartments)
-  const departmentHeadOptions = useMemo(() => readUsers()
-    .filter((user) => user.role === 'Administrator')
-    .sort((first, second) => first.name.localeCompare(second.name)), [])
+  const [departments, setDepartments] = useState([])
+  const [departmentHeadOptions, setDepartmentHeadOptions] = useState([])
+  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All Status')
   const [mode, setMode] = useState('list') // 'list' | 'detail' | 'add' | 'edit'
   const [selectedId, setSelectedId] = useState(null)
   const [draft, setDraft] = useState(emptyDraft)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmArchive, setConfirmArchive] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const applyLoaded = ({ departments: list, heads }) => {
+    setDepartments(list)
+    setDepartmentHeadOptions(heads)
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    loadDepartments()
+      .then((result) => { if (!cancelled) applyLoaded(result) })
+      .catch((error) => { if (!cancelled) setActionError(error.message) })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [])
 
   const selected = departments.find((d) => d.id === selectedId)
+<<<<<<< HEAD
   const currentHeadUser = departmentHeadOptions.find((user) => user.name === draft.head)
   const departmentsWithHead = departments.filter(({ head }) => {
     const normalizedHead = String(head || '').trim().toLowerCase()
     return Boolean(normalizedHead && normalizedHead !== 'not assigned')
   }).length
+=======
+  const currentHeadUser = departmentHeadOptions.find((user) => user.fullName === draft.head)
+>>>>>>> 1af88a7cee7ac1b835cdda0fc03ee6c8e77af45e
 
   const visible = useMemo(() => departments.filter((d) => {
-    const matchesText = `${d.id} ${d.code} ${d.name} ${d.head} ${d.email}`
+    const matchesText = `${d.code} ${d.name} ${d.head} ${d.email}`
       .toLowerCase()
       .includes(search.toLowerCase())
     return matchesText && (statusFilter === 'All Status' || d.status === statusFilter)
   }), [departments, search, statusFilter])
 
   const startAdd = () => {
-    setDraft({ ...emptyDraft, id: nextId(departments) })
+    setDraft(emptyDraft)
+    setSelectedId(null)
     setActionError('')
     setMode('add')
   }
 
   const startEdit = (dept) => {
     setSelectedId(dept.id)
-    setDraft({ ...dept, head: dept.head === 'Not assigned' ? '' : dept.head })
+    setDraft({ ...dept })
     setActionError('')
     setMode('edit')
   }
 
   const viewDetail = (dept) => {
     setSelectedId(dept.id)
+    setActionError('')
     setMode('detail')
   }
 
@@ -63,83 +97,71 @@ function Departments({ setPath }) {
     setActionError('')
   }
 
-  const saveDraft = (event) => {
+  const saveDraft = async (event) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const code = String(form.get('code')).trim().toUpperCase()
-    const name = String(form.get('name')).trim()
-    const head = String(form.get('head')).trim()
-    const email = String(form.get('email')).trim()
-    const status = String(form.get('status'))
-
-    // Code uniqueness check
-    const duplicate = departments.find(
-      (d) => d.code === code && d.id !== (mode === 'edit' ? selectedId : null),
-    )
-    if (duplicate) {
-      setActionError(`Department code "${code}" is already in use by "${duplicate.name}".`)
-      return
+    const body = {
+      code: String(form.get('code')).trim().toUpperCase(),
+      name: String(form.get('name')).trim(),
+      departmentHead: String(form.get('head')).trim() || null,
+      contactEmail: String(form.get('email')).trim() || null,
+      isActive: String(form.get('status')) === 'Active',
     }
-
-    const updated = { ...draft, code, name, head, email, status }
-
-    let next
-    if (mode === 'add') {
-      next = [...departments, updated]
-      setSelectedId(updated.id)
-    } else {
-      next = departments.map((d) => (d.id === selectedId ? updated : d))
-    }
-
+    setSaving(true)
     try {
-      saveDepartments(next)
-    } catch {
-      setActionError('Could not save the department. Please try again.')
-      return
+      if (mode === 'add') {
+        const result = await apiFetch('/department', { method: 'POST', body })
+        setSelectedId(result.departmentId)
+      } else {
+        await apiFetch(`/department/${selectedId}`, { method: 'PUT', body })
+      }
+      applyLoaded(await loadDepartments())
+      setActionError('')
+      setMode('detail')
+    } catch (error) {
+      setActionError(error.message)
+    } finally {
+      setSaving(false)
     }
-    setDepartments(next)
-    setActionError('')
-    setMode('detail')
   }
 
-  const deleteDepartment = () => {
-    if (!selected) return
-    const next = departments.filter((d) => d.id !== selected.id)
+  // Records are never deleted: archiving only changes the status, and it can be restored.
+  const setArchived = async (dept, archived) => {
+    setConfirmArchive(false)
     try {
-      saveDepartments(next)
-    } catch {
-      setActionError('Could not delete the department. Please try again.')
-      setConfirmDelete(false)
-      return
+      await apiFetch(`/department/${dept.id}/${archived ? 'archive' : 'restore'}`, { method: 'PATCH' })
+      applyLoaded(await loadDepartments())
+      setActionError('')
+    } catch (error) {
+      setActionError(error.message)
     }
-    setDepartments(next)
-    setSelectedId(null)
-    setConfirmDelete(false)
-    setMode('list')
   }
 
-  const pageTitle = mode === 'list'
-    ? 'Departments'
-    : mode === 'add'
-      ? 'Add Department'
-      : mode === 'edit'
-        ? 'Edit Department'
-        : selected?.name || 'Department Details'
+  const header = {
+    list: { title: 'Departments', subtitle: 'Colleges and departments across the campus' },
+    detail: { title: selected?.name || 'Department', subtitle: selected ? `${selected.code} · ${selected.status}` : '', onBack: goBack },
+    add: { title: 'Add Department', subtitle: 'Register a new college or department', onBack: goBack },
+    edit: { title: `Edit ${selected?.code || 'department'}`, subtitle: selected?.name, onBack: () => setMode('detail') },
+  }[mode]
+  const headerActions = mode === 'list'
+    ? <button className="primary-action" onClick={startAdd}>＋ Add Department</button>
+    : mode === 'detail' && selected && selected.status !== 'Archived'
+      ? <button className="primary-action" onClick={() => startEdit(selected)}>Edit</button>
+      : null
 
   return (
-    <SuperAdminLayout setPath={setPath} active="departments" title={pageTitle}>
+    <SuperAdminLayout
+      setPath={setPath}
+      active="departments"
+      title={header.title}
+      subtitle={header.subtitle}
+      onBack={header.onBack}
+      actions={headerActions}
+    >
 
       {/* ── LIST ─────────────────────────────────────────────── */}
       {mode === 'list' && (
         <>
-          <div className="page-toolbar">
-            <div>
-              <h2>Departments</h2>
-              <p>Manage the colleges and departments across the campus.</p>
-            </div>
-            <button className="primary-action" onClick={startAdd}>＋ Add Department</button>
-          </div>
-
           <div className="inventory-summary">
             <article>
               <span>Total Departments</span>
@@ -157,9 +179,15 @@ function Departments({ setPath }) {
               <small>Deactivated units</small>
             </article>
             <article>
+<<<<<<< HEAD
               <span>Departments with Head</span>
               <strong>{departmentsWithHead}</strong>
               <small>Assigned department heads</small>
+=======
+              <span>Archived</span>
+              <strong>{departments.filter((d) => d.status === 'Archived').length}</strong>
+              <small>Kept for records</small>
+>>>>>>> 1af88a7cee7ac1b835cdda0fc03ee6c8e77af45e
             </article>
           </div>
 
@@ -179,6 +207,7 @@ function Departments({ setPath }) {
                   <option>All Status</option>
                   <option>Active</option>
                   <option>Inactive</option>
+                  <option>Archived</option>
                 </select>
               </label>
               <button
@@ -229,20 +258,34 @@ function Departments({ setPath }) {
                       </td>
                       <td>
                         <div className="row-actions">
-                          <button
-                            className="icon-button"
-                            aria-label={`Edit ${dept.name}`}
-                            onClick={() => startEdit(dept)}
-                          >
-                            <EditIcon />
-                          </button>
-                          <button
-                            className="icon-button danger"
-                            aria-label={`Delete ${dept.name}`}
-                            onClick={() => { setSelectedId(dept.id); setConfirmDelete(true) }}
-                          >
-                            <DeleteIcon />
-                          </button>
+                          {dept.status === 'Archived' ? (
+                            <button
+                              className="icon-button"
+                              aria-label={`Restore ${dept.name}`}
+                              title="Restore"
+                              onClick={() => setArchived(dept, false)}
+                            >
+                              <RestoreIcon />
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                className="icon-button"
+                                aria-label={`Edit ${dept.name}`}
+                                onClick={() => startEdit(dept)}
+                              >
+                                <EditIcon />
+                              </button>
+                              <button
+                                className="icon-button danger"
+                                aria-label={`Archive ${dept.name}`}
+                                title="Archive"
+                                onClick={() => { setSelectedId(dept.id); setConfirmArchive(true) }}
+                              >
+                                <ArchiveIcon />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -250,7 +293,7 @@ function Departments({ setPath }) {
                 </tbody>
               </table>
               {!visible.length && (
-                <div className="empty-state">No departments match your search.</div>
+                <div className="empty-state" role={actionError ? 'alert' : undefined}>{loading ? 'Loading departments…' : actionError || 'No departments match your search.'}</div>
               )}
             </div>
             <div className="table-footer">
@@ -263,20 +306,9 @@ function Departments({ setPath }) {
       {/* ── DETAIL ───────────────────────────────────────────── */}
       {mode === 'detail' && selected && (
         <section className="admin-panel">
-          <div className="page-toolbar">
-            <div>
-              <h2>{selected.name}</h2>
-              <p>Departments / {selected.code} · {selected.id}</p>
-            </div>
-            <div className="header-actions" style={{ gap: '0.5rem', display: 'flex' }}>
-              <button className="secondary-action" onClick={goBack}>← Back</button>
-              <button className="primary-action" onClick={() => startEdit(selected)}>Edit</button>
-            </div>
-          </div>
           <div className="detail-pairs">
             <div><span>Department ID</span><strong>{selected.id}</strong></div>
             <div><span>Code</span><strong>{selected.code}</strong></div>
-            <div><span>Full Name</span><strong>{selected.name}</strong></div>
             <div><span>Department Head</span><strong>{selected.head || 'Not assigned'}</strong></div>
             <div><span>Email</span><strong>{selected.email || 'Not recorded'}</strong></div>
             <div>
@@ -288,13 +320,17 @@ function Departments({ setPath }) {
               </strong>
             </div>
           </div>
+          {actionError && <p className="login-error" role="alert">{actionError}</p>}
           <div className="action-row">
-            <button
-              className="secondary-action"
-              onClick={() => { setConfirmDelete(true) }}
-            >
-              Delete Department
-            </button>
+            {selected.status === 'Archived' ? (
+              <button className="secondary-action" onClick={() => setArchived(selected, false)}>
+                Restore Department
+              </button>
+            ) : (
+              <button className="secondary-action" onClick={() => setConfirmArchive(true)}>
+                Archive Department
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -302,26 +338,13 @@ function Departments({ setPath }) {
       {/* ── ADD / EDIT ────────────────────────────────────────── */}
       {(mode === 'add' || mode === 'edit') && (
         <section className="admin-panel">
-          <div className="page-toolbar">
-            <div>
-              <h2>{mode === 'add' ? 'Add Department' : 'Edit Department'}</h2>
-              <p>Departments / {mode === 'add' ? 'New' : `${draft.code} · ${draft.id}`}</p>
-            </div>
-            <button
-              className="secondary-action"
-              onClick={() => mode === 'edit' && selected ? setMode('detail') : goBack()}
-            >
-              ← Back
-            </button>
-          </div>
-
           {actionError && <p className="login-error" role="alert">{actionError}</p>}
 
           <form className="admin-form" onSubmit={saveDraft}>
             <div className="admin-form-grid">
               <label>
                 Department ID
-                <input value={draft.id} readOnly tabIndex={-1} />
+                <input value={draft.id || 'Assigned when saved'} readOnly tabIndex={-1} />
               </label>
               <label>
                 Department Code *
@@ -330,7 +353,7 @@ function Departments({ setPath }) {
                   defaultValue={draft.code}
                   placeholder="e.g. COTE"
                   required
-                  maxLength={20}
+                  maxLength={30}
                   style={{ textTransform: 'uppercase' }}
                 />
               </label>
@@ -351,14 +374,14 @@ function Departments({ setPath }) {
                   defaultValue={draft.head || ''}
                 >
                   <option value="">Not assigned</option>
-                  {draft.head && (!currentHeadUser || currentHeadUser.status !== 'Active') && (
+                  {draft.head && (!currentHeadUser || currentHeadUser.accountStatus !== 'Active') && (
                     <option value={draft.head}>{draft.head} (current assignment)</option>
                   )}
                   {departmentHeadOptions
-                    .filter((user) => user.status === 'Active' || user.name !== draft.head)
+                    .filter((user) => user.accountStatus === 'Active' || user.fullName !== draft.head)
                     .map((user) => (
-                    <option key={user.id} value={user.name} disabled={user.status !== 'Active'}>
-                      {user.name} — Administrator{user.department ? ` · ${user.department}` : ''}{user.status === 'Active' ? '' : ` · ${user.status}`}
+                    <option key={user.userId} value={user.fullName} disabled={user.accountStatus !== 'Active'}>
+                      {user.fullName} — Administrator{user.departmentCode ? ` · ${user.departmentCode}` : ''}{user.accountStatus === 'Active' ? '' : ` · ${user.accountStatus}`}
                     </option>
                     ))}
                 </select>
@@ -391,17 +414,17 @@ function Departments({ setPath }) {
               >
                 Cancel
               </button>
-              <button className="primary-action" type="submit">
-                {mode === 'add' ? 'Save Department' : 'Save Changes'}
+              <button className="primary-action" type="submit" disabled={saving}>
+                {saving ? 'Saving…' : mode === 'add' ? 'Save Department' : 'Save Changes'}
               </button>
             </div>
           </form>
         </section>
       )}
 
-      {/* ── CONFIRM DELETE ────────────────────────────────────── */}
-      {confirmDelete && selected && (
-        <div className="modal-scrim" role="presentation" onMouseDown={() => setConfirmDelete(false)}>
+      {/* ── CONFIRM ARCHIVE ───────────────────────────────────── */}
+      {confirmArchive && selected && (
+        <div className="modal-scrim" role="presentation" onMouseDown={() => setConfirmArchive(false)}>
           <section
             className="admin-dialog"
             role="dialog"
@@ -410,20 +433,19 @@ function Departments({ setPath }) {
           >
             <div className="dialog-heading">
               <div>
-                <h2>Delete {selected.name}?</h2>
+                <h2>Archive {selected.name}?</h2>
                 <p>Departments / {selected.code}</p>
               </div>
-              <button className="dialog-close" onClick={() => setConfirmDelete(false)}>×</button>
+              <button className="dialog-close" onClick={() => setConfirmArchive(false)}>×</button>
             </div>
-            <div className="info-callout danger-callout">
-              This will permanently remove the department record. Users currently assigned to this
-              department will not be deleted, but their department assignment will no longer match a
-              registered department.
+            <div className="info-callout">
+              The department will be marked as Archived and kept for records. Nothing is deleted:
+              its users and equipment history stay intact, and you can restore it at any time.
             </div>
             {actionError && <p className="login-error" role="alert">{actionError}</p>}
             <div className="form-actions">
-              <button className="secondary-action" onClick={() => setConfirmDelete(false)}>Cancel</button>
-              <button className="primary-action" onClick={deleteDepartment}>Delete Department</button>
+              <button className="secondary-action" onClick={() => setConfirmArchive(false)}>Cancel</button>
+              <button className="primary-action" onClick={() => setArchived(selected, true)}>Archive Department</button>
             </div>
           </section>
         </div>
@@ -442,10 +464,18 @@ function EditIcon() {
   )
 }
 
-function DeleteIcon() {
+function ArchiveIcon() {
   return (
     <svg className="row-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 9h5.8l.6-9M6.5 7v4M9.5 7v4" />
+      <path d="M2.5 3h11v3h-11zM3.5 6v7h9V6M6.5 8.5h3" />
+    </svg>
+  )
+}
+
+function RestoreIcon() {
+  return (
+    <svg className="row-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5" />
     </svg>
   )
 }

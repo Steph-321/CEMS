@@ -7495,8 +7495,8 @@
   border-top: 2px solid #78869a;
 }
 .admin-shell .dashboard-kpis strong { font-size: clamp(14px, 1.7vw, 20px); line-height: 1.1; white-space: nowrap; }
-.admin-shell .dashboard-kpis span,
-.admin-shell .dashboard-kpis small { font-size: 9px; }
+.admin-shell .dashboard-kpis span { font-size: 12px; font-weight: 400; }
+.admin-shell .dashboard-kpis small { font-size: 10px; font-weight: 400; }
 .admin-shell .trend-positive { color: #2f9b75 !important; }
 .admin-shell .trend-warning { color: #c66b31 !important; }
 .admin-shell .dashboard-columns {
@@ -7669,133 +7669,6 @@
   font-size: 8px;
 }
 
-@media (min-width: 981px) {
-  .admin-shell:has(.dashboard-page) {
-    height: 100vh;
-    overflow: hidden;
-  }
-
-  .admin-shell:has(.dashboard-page) .admin-main {
-    height: 100vh;
-    overflow: hidden;
-  }
-
-  .admin-shell:has(.dashboard-page) .admin-content {
-    height: calc(100vh - 64px);
-    padding: 10px 20px 12px;
-    overflow: hidden;
-  }
-
-  .admin-shell .dashboard-page {
-    height: 100%;
-    display: grid;
-    grid-template-rows: 28px 68px minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .admin-shell .dashboard-context {
-    height: 28px;
-    margin: 0;
-  }
-
-  .admin-shell .dashboard-context select {
-    min-height: 28px;
-  }
-
-  .admin-shell .dashboard-kpis {
-    height: 68px;
-    margin: 0;
-  }
-
-  .admin-shell .dashboard-kpis article {
-    min-height: 68px;
-  }
-
-  .admin-shell .dashboard-columns {
-    min-height: 0;
-    height: 100%;
-    grid-template-columns: minmax(0, 1.55fr) minmax(240px, .75fr);
-  }
-
-  .admin-shell .dashboard-primary-column {
-    height: 100%;
-    grid-template-rows: minmax(188px, 43%) minmax(0, 57%);
-  }
-
-  .admin-shell .dashboard-side-column {
-    height: 100%;
-    grid-template-rows: auto 96px minmax(0, 1fr);
-  }
-
-  .admin-shell .dashboard-columns .admin-panel {
-    min-height: 0;
-  }
-
-  .admin-shell .dashboard-columns .admin-panel {
-    padding: 12px;
-  }
-
-  .admin-shell .dashboard-columns .panel-heading {
-    min-height: 30px;
-    margin-bottom: 6px;
-  }
-
-  .admin-shell .bar-chart {
-    height: calc(100% - 36px);
-    min-height: 118px;
-    max-height: 180px;
-  }
-
-  .admin-shell .dashboard-primary-column .data-table {
-    max-height: calc(100% - 42px);
-  }
-
-  .admin-shell .dashboard-primary-column .data-table table {
-    table-layout: fixed;
-  }
-
-  .admin-shell .dashboard-primary-column .data-table th,
-  .admin-shell .dashboard-primary-column .data-table td {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .admin-shell .dashboard-primary-column .data-table th {
-    height: 28px;
-  }
-
-  .admin-shell .dashboard-primary-column .data-table td {
-    height: 34px;
-  }
-
-  .admin-shell .action-required .action-notice {
-    min-height: 50px;
-    margin-bottom: 6px;
-    padding: 7px 8px;
-  }
-
-  .admin-shell .action-required .alert-strip {
-    padding: 7px 9px;
-  }
-
-  .admin-shell .system-health-panel .panel-heading {
-    min-height: 20px;
-  }
-
-  .admin-shell .system-health-list {
-    gap: 5px;
-  }
-
-  .admin-shell .calendar-summary-panel .schedule-summary {
-    padding: 5px 2px;
-  }
-
-  .admin-shell .calendar-summary-panel .schedule-summary time {
-    width: 28px;
-    height: 28px;
-  }
-}
 .admin-shell .inventory-summary,
 .admin-shell .report-summary {
   display: grid;
@@ -10170,3 +10043,124 @@ color: #fff;
   }
 }
 
+
+/* ── Equipment: bulk receiving and spreadsheet import ───────────── */
+.admin-shell .admin-panel > .status-tabs { flex-wrap: wrap; margin: 4px 0 14px; }
+.admin-shell .bulk-units-total { display: grid; align-content: center; gap: 4px; border: 1px solid #edf0f3; border-radius: 6px; background: #fbfcfd; padding: 10px 12px; }
+.admin-shell .bulk-units-total span { color: #8492a5; font-size: 9px; font-weight: 700; }
+.admin-shell .bulk-units-total strong { color: #34445a; font-size: 14px; }
+.admin-shell .bulk-paste { display: grid; gap: 8px; justify-items: start; }
+.admin-shell .bulk-paste label { width: 100%; }
+.admin-shell .bulk-units-table { max-height: 420px; overflow-y: auto; }
+.admin-shell .bulk-units-table input { width: 100%; min-height: 32px; }
+.admin-shell .bulk-units-table input[aria-invalid="true"] { border-color: #d94d4d; }
+.admin-shell .import-steps { margin: 0 0 4px; padding-left: 18px; }
+.admin-shell .import-file-button { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.admin-shell .import-file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.admin-shell .import-file-button:focus-within { outline: 3px solid rgba(231, 170, 50, 0.45); outline-offset: 2px; }
+.admin-shell .import-problems { margin: 0; padding-left: 14px; color: #a63d32; font-size: 10px; }
+.admin-shell .primary-action:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ── User Management table (columns sized by name, not position) ─── */
+.admin-shell .users-panel .data-table { overflow-x: visible; }
+.admin-shell .users-panel table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.admin-shell .users-panel th,
+.admin-shell .users-panel td { padding: 12px 10px; font-size: 11px; line-height: 1.4; vertical-align: middle; white-space: normal; overflow-wrap: break-word; }
+.admin-shell .users-panel th { font-size: 10px; letter-spacing: .02em; }
+.admin-shell .users-panel .col-name { width: 15%; }
+.admin-shell .users-panel .col-dept { width: 10%; }
+.admin-shell .users-panel .col-username { width: 11%; }
+.admin-shell .users-panel .col-email { width: 19%; overflow-wrap: anywhere; }
+.admin-shell .users-panel .col-role { width: 11%; }
+.admin-shell .users-panel .col-status { width: 12%; }
+.admin-shell .users-panel .col-login { width: 13%; }
+.admin-shell .users-panel .col-actions { width: 9%; }
+.admin-shell .users-panel.with-creator .col-name { width: 13%; }
+.admin-shell .users-panel.with-creator .col-email { width: 17%; }
+.admin-shell .users-panel.with-creator .col-login { width: 11%; }
+.admin-shell .users-panel.with-creator .col-created { width: 10%; }
+.admin-shell .users-panel .cell-note { display: block; margin-top: 4px; color: #8492a5; font-size: 10px; }
+.admin-shell .users-panel .role-pill,
+.admin-shell .users-panel .status-badge { display: inline-block; font-size: 10px; white-space: nowrap; }
+
+@media (max-width: 1100px) {
+  .admin-shell .users-panel thead { display: none; }
+  .admin-shell .users-panel table,
+  .admin-shell .users-panel tbody { display: block; }
+  .admin-shell .users-panel tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; border: 1px solid #e8edf2; border-radius: 8px; margin-bottom: 10px; padding: 12px; }
+  .admin-shell .users-panel td { width: auto !important; padding: 0; border: 0; }
+  .admin-shell .users-panel td::before { content: attr(data-label); display: block; margin-bottom: 3px; color: #8492a5; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+  .admin-shell .users-panel td.col-name,
+  .admin-shell .users-panel td.col-email { grid-column: 1 / -1; }
+}
+
+@media (max-width: 520px) {
+  .admin-shell .users-panel tbody tr { grid-template-columns: 1fr; }
+}
+
+/* ── Page header: one title, optional back button, subtitle and page actions ─ */
+.admin-shell .admin-header-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.admin-shell .admin-header-title > div { min-width: 0; }
+.admin-shell .admin-header-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-shell .admin-header-subtitle { margin: 3px 0 0; overflow: hidden; color: #8b98a8; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.admin-shell .header-back { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border: 1px solid #e2e7ed; border-radius: 7px; background: #fff; color: #4a5b70; font-size: 16px; cursor: pointer; }
+.admin-shell .header-back:hover { border-color: #d92931; color: #d92931; }
+.admin-shell .header-back:focus-visible { outline: 3px solid rgba(231, 170, 50, 0.45); outline-offset: 2px; }
+.admin-shell .page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 0 14px; }
+.admin-shell .page-actions + .admin-panel,
+.admin-shell .page-actions + .inventory-summary { margin-top: 0; }
+@media (max-width: 680px) {
+  .admin-shell .admin-header-subtitle { display: none; }
+  .admin-shell .page-actions { justify-content: stretch; }
+  .admin-shell .page-actions > * { flex: 1 1 auto; }
+}
+
+/* ── Summary cards: clear label → number → caption hierarchy, cards fill the row ─ */
+.admin-shell .inventory-summary { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.admin-shell .inventory-summary article,
+.admin-shell .dashboard-kpis article { display: grid; align-content: start; gap: 2px; }
+.admin-shell .inventory-summary article > span,
+.admin-shell.superadmin-shell .inventory-summary article > span { color: #5d6b7f; font-size: 13px; font-weight: 400; }
+.admin-shell .inventory-summary article > strong,
+.admin-shell.superadmin-shell .inventory-summary article > strong { margin: 6px 0 2px; color: #1f2d40; font-size: 28px; font-weight: 800; line-height: 1.1; }
+.admin-shell .inventory-summary article > small,
+.admin-shell.superadmin-shell .inventory-summary article > small { color: #98a4b3; font-size: 10px; font-weight: 400; }
+
+/* Equipment table: sized by content, not by the position rules meant for the old table. */
+.admin-shell .inventory-summary + .asset-inventory-panel.admin-panel .data-table table { min-width: 860px; table-layout: auto; }
+.admin-shell .inventory-summary + .asset-inventory-panel.admin-panel .data-table th:nth-child(n),
+.admin-shell .inventory-summary + .asset-inventory-panel.admin-panel .data-table td:nth-child(n) { width: auto; padding: 10px 8px; overflow-wrap: normal; }
+.admin-shell .asset-inventory-panel .table-toolbar { flex-wrap: wrap; }
+
+/* Dashboard department table */
+.admin-shell .dashboard-departments { margin: 14px 0; }
+.admin-shell .dashboard-departments td small { color: #8492a5; }
+
+/* ── Maintenance: detail timeline, repair reports, notifications list ───── */
+.admin-shell .maintenance-detail-main,
+.admin-shell .maintenance-detail-side { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.admin-shell .maintenance-detail-main > .admin-panel,
+.admin-shell .maintenance-detail-side > .admin-panel { margin-top: 0; }
+.admin-shell .maintenance-actions .admin-form { gap: 10px; }
+.admin-shell .status-timeline { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.admin-shell .status-timeline li { position: relative; display: grid; gap: 3px; border-left: 2px solid #e4e9ef; padding: 0 0 14px 16px; }
+.admin-shell .status-timeline li::before { content: ""; position: absolute; left: -6px; top: 3px; width: 10px; height: 10px; border-radius: 50%; background: #d92931; }
+.admin-shell .status-timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
+.admin-shell .status-timeline strong { color: #25344a; font-size: 12px; }
+.admin-shell .status-timeline span { color: #4a5b70; font-size: 11px; }
+.admin-shell .status-timeline small { color: #8b98a8; font-size: 10px; }
+.admin-shell .repair-report { display: grid; gap: 4px; border-top: 1px solid #edf0f3; padding: 12px 0; }
+.admin-shell .repair-report:first-of-type { border-top: 0; padding-top: 0; }
+.admin-shell .repair-report small { color: #8b98a8; font-size: 10px; }
+.admin-shell .repair-report p { margin: 4px 0; color: #46576d; font-size: 11px; white-space: pre-line; }
+.admin-shell .notification-list { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.admin-shell .notification-item { width: 100%; display: flex; gap: 12px; align-items: flex-start; border: 1px solid #e8edf2; border-radius: 8px; background: #fff; padding: 12px 14px; text-align: left; cursor: pointer; }
+.admin-shell .notification-item:hover { border-color: #d92931; }
+.admin-shell .notification-item.unread { background: #fff8f7; }
+.admin-shell .notification-dot { width: 8px; height: 8px; flex: none; margin-top: 5px; border-radius: 50%; background: transparent; }
+.admin-shell .notification-item.unread .notification-dot { background: #d92931; }
+.admin-shell .notification-body { display: grid; gap: 3px; min-width: 0; }
+.admin-shell .notification-body strong { color: #25344a; font-size: 12px; }
+.admin-shell .notification-body span { color: #4a5b70; font-size: 11px; }
+.admin-shell .notification-body small { color: #8b98a8; font-size: 10px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

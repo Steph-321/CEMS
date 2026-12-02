@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
 import SuperAdminLayout from './superAdminLayout.jsx'
+<<<<<<< HEAD
 import { initialDepartments, initialEquipment, initialTickets } from './adminData.jsx'
 import { getAssetDepartment, readEquipment } from './assetData.js'
 import { readDepartments } from './departmentData.js'
@@ -225,6 +225,12 @@ function Reports({ setPath }) {
       )}
     </SuperAdminLayout>
   )
+=======
+import SharedReports from '../shared/reports/Reports.jsx'
+
+function Reports({ setPath }) {
+  return <SharedReports Layout={SuperAdminLayout} setPath={setPath} />
+>>>>>>> 1af88a7cee7ac1b835cdda0fc03ee6c8e77af45e
 }
 
 export default Reports

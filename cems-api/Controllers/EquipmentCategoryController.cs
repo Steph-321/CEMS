@@ -1,25 +1,99 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using cems_api.Constants;
+using cems_api.Data;
+using cems_api.DTOs;
 using cems_api.Models;
 
 namespace cems_api.Controllers
 {
+    /// <summary>Campus-wide equipment categories. Archived instead of deleted.</summary>
     [ApiController]
     [Route("api/[controller]")]
-    public class EquipmentCategoryController : ControllerBase
+    [Authorize]
+    public class EquipmentCategoryController : ApiControllerBase
     {
-        [HttpGet]
-        public IActionResult GetAll() => Ok(new List<EquipmentCategory>());
+        private const string Managers = $"{Roles.SuperAdmin},{Roles.Administrator}";
 
-        [HttpGet("{id}")]
-        public IActionResult GetById(int id) => Ok(new EquipmentCategory());
+        public EquipmentCategoryController(CemsDbContext db) : base(db) { }
+
+        [HttpGet]
+        public async Task<IActionResult> GetAll()
+        {
+            var list = await Db.EquipmentCategories.AsNoTracking()
+                .OrderBy(c => c.CategoryName)
+                .Select(c => new CategoryDto
+                {
+                    CategoryId = c.CategoryId,
+                    CategoryName = c.CategoryName,
+                    Description = c.Description,
+                    IsArchived = c.IsArchived,
+                    EquipmentCount = Db.Equipment.Count(e => e.CategoryId == c.CategoryId && !e.IsArchived),
+                })
+                .ToListAsync();
+            return Ok(list);
+        }
 
         [HttpPost]
-        public IActionResult Create([FromBody] EquipmentCategory category) => CreatedAtAction(nameof(GetById), new { id = category.CategoryId }, category);
+        [Authorize(Roles = Managers)]
+        public async Task<IActionResult> Create([FromBody] CategoryInput input)
+        {
+            var name = input.CategoryName.Trim();
+            if (await Db.EquipmentCategories.AnyAsync(c => c.CategoryName == name))
+                return Fail(409, $"A category named \"{name}\" already exists.");
 
-        [HttpPut("{id}")]
-        public IActionResult Update(int id, [FromBody] EquipmentCategory category) => NoContent();
+            var category = new EquipmentCategory { CategoryName = name, Description = input.Description?.Trim() };
+            Db.EquipmentCategories.Add(category);
+            await Db.SaveChangesAsync();
+            return Ok(new CategoryDto { CategoryId = category.CategoryId, CategoryName = category.CategoryName, Description = category.Description });
+        }
 
-        [HttpDelete("{id}")]
-        public IActionResult Delete(int id) => NoContent();
+        [HttpPut("{id:int}")]
+        [Authorize(Roles = Managers)]
+        public async Task<IActionResult> Update(int id, [FromBody] CategoryInput input)
+        {
+            var category = await Db.EquipmentCategories.FindAsync(id);
+            if (category is null) return NotFound(new { message = "Category not found." });
+
+            var name = input.CategoryName.Trim();
+            if (await Db.EquipmentCategories.AnyAsync(c => c.CategoryName == name && c.CategoryId != id))
+                return Fail(409, $"A category named \"{name}\" already exists.");
+
+            category.CategoryName = name;
+            category.Description = input.Description?.Trim();
+            await Db.SaveChangesAsync();
+            return NoContent();
+        }
+
+        [HttpPatch("{id:int}/archive")]
+        [Authorize(Roles = Managers)]
+        public async Task<IActionResult> Archive(int id)
+        {
+            var category = await Db.EquipmentCategories.FindAsync(id);
+            if (category is null) return NotFound(new { message = "Category not found." });
+
+            var inUse = await Db.Equipment.CountAsync(e => e.CategoryId == id && !e.IsArchived);
+            if (inUse > 0)
+                return Fail(409, $"{inUse} active asset(s) still use this category. Move or archive them first.");
+
+            category.IsArchived = true;
+            category.ArchivedAt = DateTime.UtcNow;
+            await Db.SaveChangesAsync();
+            return NoContent();
+        }
+
+        [HttpPatch("{id:int}/restore")]
+        [Authorize(Roles = Managers)]
+        public async Task<IActionResult> Restore(int id)
+        {
+            var category = await Db.EquipmentCategories.FindAsync(id);
+            if (category is null) return NotFound(new { message = "Category not found." });
+
+            category.IsArchived = false;
+            category.ArchivedAt = null;
+            await Db.SaveChangesAsync();
+            return NoContent();
+        }
     }
 }

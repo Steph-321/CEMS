@@ -8,7 +8,8 @@ namespace cems_api.Models
 
         public string? Description { get; set; }
 
-        /// <summary>false = archived. Cannot archive while non-retired equipment uses this category.</summary>
-        public bool IsActive { get; set; } = true;
+        /// <summary>Archived instead of deleted. Cannot archive while non-archived equipment uses this category.</summary>
+        public bool IsArchived { get; set; }
+        public DateTime? ArchivedAt { get; set; }
     }
 }

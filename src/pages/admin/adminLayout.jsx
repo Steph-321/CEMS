@@ -1,6 +1,9 @@
 import { useState } from 'react'
+import ChangePasswordForm from '../shared/ChangePasswordForm.jsx'
+import LogoutConfirm from '../shared/LogoutConfirm.jsx'
+import NotificationBell from '../shared/NotificationBell.jsx'
 import seal from '../../assets/campus-seal.png'
-import { getAccountProfileStorageKey, getCurrentUser, saveCurrentUser, clearCurrentUser } from '../auth/localAuth.js'
+import { getAccountProfileStorageKey, getCurrentUser, clearCurrentUser, updateMyProfile } from '../auth/localAuth.js'
 
 const profileStorageKey = 'cems-admin-profile'
 const defaultProfile = {
@@ -60,7 +63,23 @@ function SidebarIcon({ name }) {
   return <svg className="admin-nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{iconPaths[name]}</svg>
 }
 
-function AdminLayout({ setPath, active, title, children }) {
+/**
+ * Page shell. The header is the only place a page's title appears.
+ * - subtitle: one short line under the title
+ * - actions: the page's main buttons, shown once at the top right of the content
+ * - onBack: shows a Back button for sub-pages (detail, edit, add)
+ */
+function AdminLayout({ setPath, active, title, subtitle, actions, onBack, children }) {
+  // The sidebar shows the signed-in Administrator's own department (from the database login).
+  const departmentCode = (() => {
+    try {
+      return getCurrentUser()?.department || ''
+    } catch {
+      return ''
+    }
+  })()
+  const [confirmLogout, setConfirmLogout] = useState(false)
+
   const [profileOpen, setProfileOpen] = useState(false)
   const [profileState, setProfileState] = useState(readProfile)
   const { profile, error: profileError } = profileState
@@ -79,7 +98,7 @@ function AdminLayout({ setPath, active, title, children }) {
     navigate('/admin')
   }
 
-  const saveProfile = (event) => {
+  const saveProfile = async (event) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const updatedProfile = {
@@ -96,17 +115,15 @@ function AdminLayout({ setPath, active, title, children }) {
     }
 
     try {
-      const currentUser = getCurrentUser()
-      localStorage.setItem(
-        currentUser ? getAccountProfileStorageKey(currentUser.id) : profileStorageKey,
-        JSON.stringify(updatedProfile),
-      )
-      if (currentUser) saveCurrentUser({ ...currentUser, ...updatedProfile })
-      setProfileState({ profile: updatedProfile, error: '' })
+      // Name and email are saved to the database; the username is changed only from User Management.
+      const savedUser = await updateMyProfile(updatedProfile)
+      const savedProfile = { ...updatedProfile, name: savedUser.name, email: savedUser.email }
+      localStorage.setItem(getAccountProfileStorageKey(savedUser.id), JSON.stringify(savedProfile))
+      setProfileState({ profile: savedProfile, error: '' })
       setProfileSaved(true)
     } catch (error) {
       console.error('Unable to save administrator profile.', error)
-      setProfileState((current) => ({ ...current, error: 'Could not save your profile. Please try again.' }))
+      setProfileState((current) => ({ ...current, error: error.message || 'Could not save your profile. Please try again.' }))
       setProfileSaved(false)
     }
   }
@@ -116,7 +133,7 @@ function AdminLayout({ setPath, active, title, children }) {
       <aside className="admin-sidebar">
         <div className="admin-brand">
           <img src={seal} alt="Campus seal" />
-          <div><strong>CEMS</strong><span>COTE</span></div>
+          <div><strong>CEMS</strong><span>{departmentCode || 'Department'}</span></div>
         </div>
 
         <nav className="admin-navigation" aria-label="Admin pages">
@@ -129,21 +146,31 @@ function AdminLayout({ setPath, active, title, children }) {
         </nav>
 
         <div className="admin-sidebar-bottom">
-          <button className={`admin-side-link ${active === 'notifications' ? 'active' : ''}`} aria-label="Notifications" title="Notifications" onClick={() => navigate('/admin/notifications')}>
-            <span className="nav-icon"><SidebarIcon name="bell" /></span><span>Notifications</span>
-          </button>
-          <button className="admin-logout" aria-label="Logout" title="Logout" onClick={logout}><span className="nav-icon"><SidebarIcon name="logout" /></span><span>Logout</span></button>
+          <button className="admin-logout" aria-label="Logout" title="Logout" onClick={() => setConfirmLogout(true)}><span className="nav-icon"><SidebarIcon name="logout" /></span><span>Logout</span></button>
         </div>
       </aside>
 
       <main className="admin-main">
         <header className="admin-header">
-          <div>
-            <span className="breadcrumb">CEMS / {profileOpen ? 'My Profile' : title}</span>
-            <h1>{profileOpen ? 'My Profile' : title}</h1>
+          <div className="admin-header-title">
+            {(profileOpen || onBack) && (
+              <button
+                type="button"
+                className="header-back"
+                onClick={profileOpen ? () => { setProfileOpen(false); setProfileSaved(false) } : onBack}
+                aria-label={profileOpen ? `Back to ${title}` : 'Back'}
+                title="Back"
+              >←</button>
+            )}
+            <div>
+              <h1>{profileOpen ? 'My Profile' : title}</h1>
+              {(profileOpen || subtitle) && (
+                <p className="admin-header-subtitle">{profileOpen ? 'View and update your account information.' : subtitle}</p>
+              )}
+            </div>
           </div>
           <div className="header-actions">
-            <button aria-label="Notifications" className="header-bell" onClick={() => navigate('/admin/notifications')}><SidebarIcon name="bell" /></button>
+            <NotificationBell navigate={navigate} maintenancePath="/admin/maintenance" />
             <div className="admin-profile">
               <button className="admin-profile-trigger" onClick={() => { setProfileOpen((open) => !open); setProfileSaved(false) }} aria-label={`Open ${profile.name} profile`} aria-expanded={profileOpen}>
                 <span className="admin-profile-avatar">{initials}</span>
@@ -156,10 +183,6 @@ function AdminLayout({ setPath, active, title, children }) {
         <div className="admin-content">
           {profileOpen ? (
             <section className="profile-view">
-              <div className="page-toolbar">
-                <div><h2>{profile.role} Profile</h2><p>View and update your account information.</p></div>
-                <button className="secondary-action" onClick={() => { setProfileOpen(false); setProfileSaved(false) }}>← Back to {title}</button>
-              </div>
               <div className="profile-layout">
                 <section className="admin-panel profile-summary">
                   <div className="profile-large-avatar">{initials}</div>
@@ -178,19 +201,21 @@ function AdminLayout({ setPath, active, title, children }) {
                   <form className="admin-form" onSubmit={saveProfile}>
                     <div className="admin-form-grid">
                       <label>Full Name *<input name="name" defaultValue={profile.name} required /></label>
-                      <label>Username *<input name="username" defaultValue={profile.username} required /></label>
+                      <label>Username *<input name="username" defaultValue={profile.username} readOnly title="Ask an administrator to change your username" /></label>
                       <label className="form-span-2">Email Address *<input name="email" type="email" defaultValue={profile.email} required /></label>
                       <label>Role<input value={profile.role} readOnly /></label>
                       <label>Account Status<input value={profile.status} readOnly /></label>
                     </div>
                     <div className="form-actions"><button type="button" className="secondary-action" onClick={() => { setProfileOpen(false); setProfileSaved(false) }}>Cancel</button><button type="submit" className="primary-action">Save Changes</button></div>
                   </form>
+                  <ChangePasswordForm />
                 </section>
               </div>
             </section>
-          ) : children}
+          ) : <>{actions && <div className="page-actions">{actions}</div>}{children}</>}
         </div>
       </main>
+      {confirmLogout && <LogoutConfirm onCancel={() => setConfirmLogout(false)} onConfirm={logout} />}
     </div>
   )
 }

@@ -18,8 +18,5 @@ namespace cems_api.Controllers
 
         [HttpPut("{id}")]
         public IActionResult Update(int id, [FromBody] Inspection inspection) => NoContent();
-
-        [HttpDelete("{id}")]
-        public IActionResult Delete(int id) => NoContent();
     }
 }

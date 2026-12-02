@@ -22,6 +22,8 @@ namespace cems_api.Models
         public string PasswordHash { get; set; } = string.Empty;
 
         public string AccountStatus { get; set; } = "Active";
+        /// <summary>true for admin-created accounts with a temporary password; cleared after the first password change.</summary>
+        public bool MustChangePassword { get; set; }
 
         public DateTime? LastLogin { get; set; }
 
@@ -36,5 +38,7 @@ namespace cems_api.Models
         // ── Navigation properties ────────────────────────────
         public Role? Role { get; set; }
         public Department? Department { get; set; }
+        /// <summary>The account that created this one (null for init-admin accounts).</summary>
+        public Users? CreatedBy { get; set; }
     }
 }

@@ -14,11 +14,13 @@ function dispatchStorageEvent(eventName, detail) {
   window.dispatchEvent(new CustomEvent(eventName, { detail }))
 }
 
-export function readScheduleList() {
+// Schedules are never deleted, only archived. Pages that save the list back must pass
+// includeArchived = true, otherwise saving would drop the archived records.
+export function readScheduleList(includeArchived = false) {
   const saved = localStorage.getItem(scheduleStorageKey)
   const schedules = saved ? JSON.parse(saved) : initialSchedules.map((schedule) => ({ ...schedule }))
   if (!Array.isArray(schedules)) throw new Error('Saved schedules are not in the expected format.')
-  return schedules
+  return includeArchived ? schedules : schedules.filter((schedule) => !schedule.archived)
 }
 
 export function persistScheduleList(schedules, dispatch = true) {
@@ -90,7 +92,7 @@ export function createScheduleChangeNotification({ action, schedule, actorName, 
     created: 'created',
     updated: 'updated',
     canceled: 'canceled',
-    deleted: 'deleted',
+    archived: 'archived',
   }[action]
   if (!actionText) throw new Error(`Unsupported schedule notification action: ${action}`)
 

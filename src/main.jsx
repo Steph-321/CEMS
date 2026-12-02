@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
@@ -7,7 +7,10 @@ import { StaffDataProvider } from './pages/staff/StaffDataContext.jsx'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <StaffDataProvider>
-      <App />
+      {/* Pages load on demand (see App.jsx), so the login page ships only its own code. */}
+      <Suspense fallback={null}>
+        <App />
+      </Suspense>
     </StaffDataProvider>
   </StrictMode>,
 )

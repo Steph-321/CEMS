@@ -16,6 +16,9 @@ namespace cems_api.Models
 
         /// <summary>false = archived/deactivated.</summary>
         public bool IsActive { get; set; } = true;
+        /// <summary>Archived instead of deleted. Separate from IsActive (Active/Inactive).</summary>
+        public bool IsArchived { get; set; }
+        public DateTime? ArchivedAt { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
