@@ -22,6 +22,38 @@ namespace cems_api.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("cems_api.Models.GoogleOAuthState", b =>
+                {
+                    b.Property<string>("StateHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("StateHash");
+
+                    b.ToTable("GoogleOAuthState", (string)null);
+                });
+
+            modelBuilder.Entity("cems_api.Models.GoogleOAuthToken", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ProtectedToken")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("GoogleOAuthToken", (string)null);
+                });
+
             modelBuilder.Entity("cems_api.Models.AssetActivityLog", b =>
                 {
                     b.Property<int>("ActivityId")

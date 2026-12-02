@@ -1,6 +1,90 @@
-@cems_api_HostAddress = http://localhost:5093
+@baseUrl = http://localhost:5000
+@jwt = replace-with-a-cems-superadmin-jwt
+@eventId = replace-with-a-google-calendar-event-id
 
-GET {{cems_api_HostAddress}}/weatherforecast/
+### Start Google OAuth consent. Open the returned authorizationUrl in a browser.
+GET {{baseUrl}}/api/google/authorization-url
+Authorization: Bearer {{jwt}}
 Accept: application/json
 
-###
+### Confirm Google OAuth connection
+GET {{baseUrl}}/api/google/status
+Authorization: Bearer {{jwt}}
+Accept: application/json
+
+### Callback is normally invoked by Google after consent.
+### GOOGLE_REDIRECT_URI must be http://localhost:5000/signin-google for local development.
+GET {{baseUrl}}/signin-google?code=replace-with-google-authorization-code&state=replace-with-protected-state
+Accept: text/plain
+
+### Send a plain-text Gmail notification
+POST {{baseUrl}}/api/notifications/email
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+
+{
+  "to": "recipient@example.edu",
+  "subject": "Equipment schedule updated",
+  "body": "The projector maintenance schedule has been updated."
+}
+
+### Create a calendar event and check for time conflicts
+POST {{baseUrl}}/api/scheduler/events
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+
+{
+  "summary": "Projector maintenance",
+  "description": "Routine inspection and maintenance.",
+  "start": "2026-12-10T09:00:00-05:00",
+  "end": "2026-12-10T10:00:00-05:00",
+  "timeZoneId": "America/New_York",
+  "checkConflicts": true
+}
+
+### Get a scheduled event
+GET {{baseUrl}}/api/scheduler/events/{{eventId}}
+Authorization: Bearer {{jwt}}
+Accept: application/json
+
+### Reschedule and update an event
+PATCH {{baseUrl}}/api/scheduler/events/{{eventId}}
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+
+{
+  "summary": "Projector maintenance - rescheduled",
+  "start": "2026-12-10T10:00:00-05:00",
+  "end": "2026-12-10T11:00:00-05:00",
+  "timeZoneId": "America/New_York"
+}
+
+### Delete an event
+DELETE {{baseUrl}}/api/scheduler/events/{{eventId}}
+Authorization: Bearer {{jwt}}
+
+### Schedule an event and automatically email its notification
+POST {{baseUrl}}/api/scheduler/events/with-notification
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+
+{
+  "event": {
+    "summary": "Quarterly equipment inspection",
+    "description": "Scheduled inspection for the media lab.",
+    "start": "2026-12-15T13:00:00-05:00",
+    "end": "2026-12-15T14:00:00-05:00",
+    "timeZoneId": "America/New_York",
+    "checkConflicts": true
+  },
+  "notification": {
+    "to": "staff@example.edu",
+    "subject": "Equipment inspection scheduled",
+    "body": "The quarterly media lab equipment inspection is scheduled for December 15."
+  }
+}
+
+### Expected 404 path
+GET {{baseUrl}}/api/scheduler/events/nonexistent-event-id
+Authorization: Bearer {{jwt}}
+Accept: application/json

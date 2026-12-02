@@ -1,8 +1,16 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Google.Apis.Auth.OAuth2;
+using Google.Apis.Auth.OAuth2.Flows;
+using Google.Apis.Calendar.v3;
+using Google.Apis.Gmail.v1;
+using Google.Apis.Util.Store;
 using cems_api.Data;
+using cems_api.Middleware;
 using cems_api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -49,11 +57,44 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
+// ── Google OAuth and API clients ───────────────────────────
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("CEMS");
+var dataProtectionKeysPath = builder.Configuration["CEMS_DATA_PROTECTION_KEYS_PATH"];
+if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+{
+    Directory.CreateDirectory(dataProtectionKeysPath);
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
+}
+
+builder.Services.AddScoped<IDataStore, ProtectedGoogleTokenDataStore>();
+builder.Services.AddScoped<GoogleAuthorizationCodeFlow>(services =>
+    new GoogleAuthorizationCodeFlow(new GoogleAuthorizationCodeFlow.Initializer
+    {
+        ClientSecrets = new ClientSecrets
+        {
+            ClientId = builder.Configuration["GOOGLE_CLIENT_ID"] ?? string.Empty,
+            ClientSecret = builder.Configuration["GOOGLE_CLIENT_SECRET"] ?? string.Empty
+        },
+        Scopes =
+        [
+            GmailService.Scope.GmailSend,
+            CalendarService.Scope.CalendarEvents
+        ],
+        DataStore = services.GetRequiredService<IDataStore>()
+    }));
+
 // ── Services ──────────────────────────────────────────────
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<IGoogleOAuthService, GoogleOAuthService>();
+builder.Services.AddScoped<IGoogleOAuthStateStore, GoogleOAuthStateStore>();
+builder.Services.AddScoped<IGoogleEmailService, GoogleEmailService>();
+builder.Services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.AddExceptionHandler<GoogleIntegrationExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 // ── CORS (allow React dev server) ─────────────────────────
 builder.Services.AddCors(options =>
@@ -67,6 +108,8 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 // ── Middleware ────────────────────────────────────────────
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

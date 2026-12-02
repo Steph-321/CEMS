@@ -29,6 +29,8 @@ namespace cems_api.Data
         public DbSet<DepreciationRecord>           DepreciationRecords           { get; set; }
         public DbSet<RetirementAssessment>         RetirementAssessments         { get; set; }
         public DbSet<SystemSetting>                SystemSettings                { get; set; }
+        public DbSet<GoogleOAuthToken>              GoogleOAuthTokens             { get; set; }
+        public DbSet<GoogleOAuthState>              GoogleOAuthStates             { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -676,6 +678,23 @@ namespace cems_api.Data
                  .WithMany()
                  .HasForeignKey(s => s.UpdatedByUserId)
                  .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<GoogleOAuthToken>(e =>
+            {
+                e.ToTable("GoogleOAuthToken");
+                e.HasKey(token => token.Id);
+                e.Property(token => token.Id).HasMaxLength(100);
+                e.Property(token => token.ProtectedToken).IsRequired();
+                e.Property(token => token.UpdatedAt).IsRequired();
+            });
+
+            modelBuilder.Entity<GoogleOAuthState>(e =>
+            {
+                e.ToTable("GoogleOAuthState");
+                e.HasKey(state => state.StateHash);
+                e.Property(state => state.StateHash).HasMaxLength(64);
+                e.Property(state => state.ExpiresAt).IsRequired();
             });
 
             // ════════════════════════════════════════════════════
