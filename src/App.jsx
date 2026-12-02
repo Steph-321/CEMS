@@ -1,42 +1,42 @@
-import { useEffect, useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import Login from './pages/auth/login.jsx'
-import AdminDashboard from './pages/admin/dashboard.jsx'
-import ManageEquipment from './pages/admin/manageEquipment.jsx'
-import EquipmentCategories from './pages/admin/equipmentCategories.jsx'
-import EquipmentStatus from './pages/admin/equipmentStatus.jsx'
-import Maintenance from './pages/admin/maintenance.jsx'
-import Inspections from './pages/admin/inspections.jsx'
-import Schedule from './pages/admin/schedule.jsx'
-import Reports from './pages/admin/reports.jsx'
-import RetirementAssessment from './pages/admin/retirementAssessment.jsx'
-import ActivityLogs from './pages/admin/activityLogs.jsx'
-import Notifications from './pages/admin/notifications.jsx'
-import ManageUsers from './pages/admin/manageUsers.jsx'
-import AddUser from './pages/admin/addUser.jsx'
-import Settings from './pages/admin/settings.jsx'
-import SuperAdminDashboard from './pages/SuperAdmin/dashboard.jsx'
-import SuperAdminManageEquipment from './pages/SuperAdmin/manageEquipment.jsx'
-import SuperAdminEquipmentCategories from './pages/SuperAdmin/equipmentCategories.jsx'
-import SuperAdminEquipmentStatus from './pages/SuperAdmin/equipmentStatus.jsx'
-import SuperAdminMaintenance from './pages/SuperAdmin/maintenance.jsx'
-import SuperAdminInspections from './pages/SuperAdmin/inspections.jsx'
-import SuperAdminSchedule from './pages/SuperAdmin/schedule.jsx'
-import SuperAdminReports from './pages/SuperAdmin/reports.jsx'
-import SuperAdminRetirementAssessment from './pages/SuperAdmin/retirementAssessment.jsx'
-import SuperAdminActivityLogs from './pages/SuperAdmin/activityLogs.jsx'
-import SuperAdminNotifications from './pages/SuperAdmin/notifications.jsx'
-import SuperAdminManageUsers from './pages/SuperAdmin/manageUsers.jsx'
-import SuperAdminAddUser from './pages/SuperAdmin/addUser.jsx'
-import SuperAdminSettings from './pages/SuperAdmin/settings.jsx'
-import SuperAdminDepartments from './pages/SuperAdmin/departments.jsx'
-import StaffDashboard from './pages/staff/dashboard.jsx'
-import StaffNotifications from './pages/staff/notifications.jsx'
-import StaffInventory from './pages/staff/inventory.jsx'
-import StaffCalendar from './pages/staff/calendar.jsx'
-import StaffScan from './pages/staff/scan.jsx'
-import StaffProfile from './pages/staff/profile.jsx'
-import StaffItemLog from './pages/staff/itemLog.jsx'
-import StaffRepair from './pages/staff/staffRepair.jsx'
+const AdminDashboard = lazy(() => import('./pages/admin/dashboard.jsx'))
+const ManageEquipment = lazy(() => import('./pages/admin/manageEquipment.jsx'))
+const EquipmentCategories = lazy(() => import('./pages/admin/equipmentCategories.jsx'))
+const EquipmentStatus = lazy(() => import('./pages/admin/equipmentStatus.jsx'))
+const Maintenance = lazy(() => import('./pages/admin/maintenance.jsx'))
+const Inspections = lazy(() => import('./pages/admin/inspections.jsx'))
+const Schedule = lazy(() => import('./pages/admin/schedule.jsx'))
+const Reports = lazy(() => import('./pages/admin/reports.jsx'))
+const RetirementAssessment = lazy(() => import('./pages/admin/retirementAssessment.jsx'))
+const ActivityLogs = lazy(() => import('./pages/admin/activityLogs.jsx'))
+const Notifications = lazy(() => import('./pages/admin/notifications.jsx'))
+const ManageUsers = lazy(() => import('./pages/admin/manageUsers.jsx'))
+const AddUser = lazy(() => import('./pages/admin/addUser.jsx'))
+const Settings = lazy(() => import('./pages/admin/settings.jsx'))
+const SuperAdminDashboard = lazy(() => import('./pages/SuperAdmin/dashboard.jsx'))
+const SuperAdminManageEquipment = lazy(() => import('./pages/SuperAdmin/manageEquipment.jsx'))
+const SuperAdminEquipmentCategories = lazy(() => import('./pages/SuperAdmin/equipmentCategories.jsx'))
+const SuperAdminEquipmentStatus = lazy(() => import('./pages/SuperAdmin/equipmentStatus.jsx'))
+const SuperAdminMaintenance = lazy(() => import('./pages/SuperAdmin/maintenance.jsx'))
+const SuperAdminInspections = lazy(() => import('./pages/SuperAdmin/inspections.jsx'))
+const SuperAdminSchedule = lazy(() => import('./pages/SuperAdmin/schedule.jsx'))
+const SuperAdminReports = lazy(() => import('./pages/SuperAdmin/reports.jsx'))
+const SuperAdminRetirementAssessment = lazy(() => import('./pages/SuperAdmin/retirementAssessment.jsx'))
+const SuperAdminActivityLogs = lazy(() => import('./pages/SuperAdmin/activityLogs.jsx'))
+const SuperAdminNotifications = lazy(() => import('./pages/SuperAdmin/notifications.jsx'))
+const SuperAdminManageUsers = lazy(() => import('./pages/SuperAdmin/manageUsers.jsx'))
+const SuperAdminAddUser = lazy(() => import('./pages/SuperAdmin/addUser.jsx'))
+const SuperAdminSettings = lazy(() => import('./pages/SuperAdmin/settings.jsx'))
+const SuperAdminDepartments = lazy(() => import('./pages/SuperAdmin/departments.jsx'))
+const StaffDashboard = lazy(() => import('./pages/staff/dashboard.jsx'))
+const StaffNotifications = lazy(() => import('./pages/staff/notifications.jsx'))
+const StaffInventory = lazy(() => import('./pages/staff/inventory.jsx'))
+const StaffCalendar = lazy(() => import('./pages/staff/calendar.jsx'))
+const StaffScan = lazy(() => import('./pages/staff/scan.jsx'))
+const StaffProfile = lazy(() => import('./pages/staff/profile.jsx'))
+const StaffItemLog = lazy(() => import('./pages/staff/itemLog.jsx'))
+const StaffRepair = lazy(() => import('./pages/staff/staffRepair.jsx'))
 import { getCurrentUser } from './pages/auth/localAuth.js'
 import './App.css'
 
