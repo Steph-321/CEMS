@@ -3,7 +3,7 @@ import { apiFetch } from '../../../api/client.js'
 import { formatPeso } from '../equipment/equipmentForm.js'
 import { formatDateTime, readSignedInUser } from '../users/userHelpers.js'
 import MaintenanceActions from './MaintenanceActions.jsx'
-import { daysSince, issueCategories, queueTabs, severities, severityBadge, statusBadge } from './maintenanceDisplay.js'
+import { daysSince, departmentSummary, isOverdue, issueCategories, overdueAfterDays, queueTabs, severities, severityBadge, statusBadge } from './maintenanceDisplay.js'
 
 const emptyReport = { equipmentId: '', issueCategory: 'Hardware Failure', severity: 'Medium', description: '' }
 
@@ -28,6 +28,7 @@ function Maintenance({ Layout, setPath }) {
   const [equipment, setEquipment] = useState([])
   const [report, setReport] = useState(emptyReport)
   const [saving, setSaving] = useState(false)
+  const [departmentCodes, setDepartmentCodes] = useState([])
 
   useEffect(() => {
     let cancelled = false
@@ -35,12 +36,23 @@ function Maintenance({ Layout, setPath }) {
       .then((list) => { if (!cancelled) setRequests(list) })
       .catch((loadError) => { if (!cancelled) setError(loadError.message) })
       .finally(() => { if (!cancelled) setLoading(false) })
+    // The SuperAdmin's overview lists every active department, including ones with no requests.
+    if (isSuperAdmin) {
+      apiFetch('/departments')
+        .then((list) => { if (!cancelled) setDepartmentCodes(list.filter((item) => !item.isArchived && item.isActive).map((item) => item.code)) })
+        .catch(() => {})
+    }
     return () => { cancelled = true }
-  }, [])
+  }, [isSuperAdmin])
 
   const refreshList = async () => setRequests(await apiFetch('/maintenance'))
 
-  const departments = useMemo(() => [...new Set(requests.map((request) => request.departmentCode))].sort(), [requests])
+  const departments = useMemo(() => [...new Set([...departmentCodes, ...requests.map((request) => request.departmentCode)])].sort(), [departmentCodes, requests])
+  const summary = useMemo(() => departmentSummary(departments, requests), [departments, requests])
+  const focusDepartment = (row) => {
+    setDepartment(row.code)
+    setTab(row.unassigned ? 'Unassigned' : row.forReview ? 'For review' : 'In repair')
+  }
   const inTab = (request, name) => queueTabs.find(([label]) => label === name)[1].includes(request.requestStatus)
   const visible = useMemo(() => requests.filter((request) => {
     const query = search.trim().toLowerCase()
@@ -126,6 +138,28 @@ function Maintenance({ Layout, setPath }) {
       {notice && <p className="save-message" role="status">{notice}</p>}
       {error && <p className="save-error" role="alert">{error}</p>}
 
+      {mode === 'list' && isSuperAdmin && (
+        <section className="admin-panel department-overview">
+          <div className="panel-heading"><div><h2>Departments at a glance</h2><p>Open work per department. Requests unassigned for {overdueAfterDays}+ days are overdue; select a department to see them.</p></div></div>
+          <div className="data-table">
+            <table>
+              <thead><tr><th>DEPARTMENT</th><th>OPEN</th><th>UNASSIGNED</th><th>OVERDUE</th><th>FOR REVIEW</th><th>LONGEST WAIT</th></tr></thead>
+              <tbody>{summary.map((row) => (
+                <tr key={row.code} className={row.overdue ? 'row-overdue' : undefined}>
+                  <td><button className="table-action" onClick={() => focusDepartment(row)} aria-label={`Show ${row.code} requests`}>{row.code}</button></td>
+                  <td>{row.open}</td>
+                  <td>{row.unassigned}</td>
+                  <td>{row.overdue ? <span className="status-badge overdue">{row.overdue} overdue</span> : 0}</td>
+                  <td>{row.forReview}</td>
+                  <td>{row.oldestWaitDays === null ? '—' : `${row.oldestWaitDays} day${row.oldestWaitDays === 1 ? '' : 's'}`}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+            {!summary.length && <div className="empty-state">{loading ? 'Loading…' : 'No departments yet.'}</div>}
+          </div>
+        </section>
+      )}
+
       {mode === 'list' && (
         <section className="admin-panel">
           <div className="maintenance-toolbar">
@@ -154,13 +188,17 @@ function Maintenance({ Layout, setPath }) {
             <table>
               <thead><tr><th>REQUEST</th><th>EQUIPMENT</th>{isSuperAdmin && <th>DEPT</th>}<th>ISSUE</th><th>STATUS</th><th>ASSIGNED TO</th><th>SUBMITTED</th><th></th></tr></thead>
               <tbody>{visible.map((request) => (
-                <tr key={request.requestId}>
+                <tr key={request.requestId} className={isOverdue(request) ? 'row-overdue' : undefined}>
                   <td><button className="table-action" onClick={() => openDetail(request.requestId)}>{request.requestCode}</button></td>
                   <td><strong>{request.equipmentName}</strong><br /><small>{request.assetCode}{request.location ? ` · ${request.location}` : ''}</small></td>
                   {isSuperAdmin && <td>{request.departmentCode}</td>}
                   <td>{request.issueCategory}<br /><span className={`status-badge ${severityBadge(request.severity)}`}>{request.severity}</span></td>
                   <td><span className={`status-badge ${statusBadge(request.requestStatus)}`}>{request.requestStatus}</span>
-                    {request.requestStatus === 'Unassigned' && <><br /><small>waiting {daysSince(request.submittedAt)} day{daysSince(request.submittedAt) === 1 ? '' : 's'}</small></>}
+                    {request.requestStatus === 'Unassigned' && (
+                      <><br />{isOverdue(request)
+                        ? <span className="status-badge overdue">Overdue · {daysSince(request.submittedAt)} days</span>
+                        : <small>waiting {daysSince(request.submittedAt)} day{daysSince(request.submittedAt) === 1 ? '' : 's'}</small>}</>
+                    )}
                   </td>
                   <td>{request.assignedTo || '—'}</td>
                   <td>{formatDateTime(request.submittedAt)}<br /><small>by {request.reportedBy || 'unknown'}</small></td>

@@ -10,7 +10,8 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
   const task = tasks.find((ticket) => ticket.id === ticketId)
   const equipment = equipmentList.find((asset) => asset.id === task?.assetId)
   const [steps, setSteps] = useState(task?.repairSteps || '')
-  const [cost, setCost] = useState(task?.repairCost || '')
+  // The API gives the cost as a number; the input and .trim() need text.
+  const [cost, setCost] = useState(String(task?.repairCost ?? ''))
   const [parts, setParts] = useState(task?.partsReplaced || '')
   const [reason, setReason] = useState(task?.unserviceableReason || '')
   const [confirmation, setConfirmation] = useState('')

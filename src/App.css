@@ -10446,3 +10446,9 @@ color: #fff;
 .staff-report-view-modal .staff-report-status-card { padding-top: 6px; }
 .staff-report-view-modal .staff-report-status-card .staff-report-detail-fields { margin-top: 0; }
 .staff-report-view-modal .staff-report-status-card .staff-report-detail-fields div:first-child { border-top: 0; }
+
+/* Maintenance oversight: overdue = unassigned for 3+ days */
+.admin-shell .status-badge.overdue { background: #fdecec; color: #b42318; }
+.admin-shell .data-table tr.row-overdue td { background: #fff7f6; }
+.admin-shell .data-table tr.row-overdue td:first-child { box-shadow: inset 3px 0 0 #d92931; }
+.admin-shell .department-overview { margin-bottom: 14px; }
