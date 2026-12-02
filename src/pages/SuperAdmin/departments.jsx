@@ -54,15 +54,7 @@ function Departments({ setPath }) {
   }, [])
 
   const selected = departments.find((d) => d.id === selectedId)
-<<<<<<< HEAD
-  const currentHeadUser = departmentHeadOptions.find((user) => user.name === draft.head)
-  const departmentsWithHead = departments.filter(({ head }) => {
-    const normalizedHead = String(head || '').trim().toLowerCase()
-    return Boolean(normalizedHead && normalizedHead !== 'not assigned')
-  }).length
-=======
   const currentHeadUser = departmentHeadOptions.find((user) => user.fullName === draft.head)
->>>>>>> 1af88a7cee7ac1b835cdda0fc03ee6c8e77af45e
 
   const visible = useMemo(() => departments.filter((d) => {
     const matchesText = `${d.code} ${d.name} ${d.head} ${d.email}`
@@ -179,15 +171,9 @@ function Departments({ setPath }) {
               <small>Deactivated units</small>
             </article>
             <article>
-<<<<<<< HEAD
-              <span>Departments with Head</span>
-              <strong>{departmentsWithHead}</strong>
-              <small>Assigned department heads</small>
-=======
               <span>Archived</span>
               <strong>{departments.filter((d) => d.status === 'Archived').length}</strong>
               <small>Kept for records</small>
->>>>>>> 1af88a7cee7ac1b835cdda0fc03ee6c8e77af45e
             </article>
           </div>
 

@@ -10164,3 +10164,8 @@ color: #fff;
 .admin-shell .notification-body span { color: #4a5b70; font-size: 11px; }
 .admin-shell .notification-body small { color: #8b98a8; font-size: 10px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Retirement assessment */
+.admin-shell .decision-options { display: grid; gap: 6px; margin: 0; border: 0; padding: 0; }
+.admin-shell .decision-options legend { margin-bottom: 4px; padding: 0; color: #34445a; font-size: 12px; font-weight: 600; }
+.admin-shell .assessment-notes { max-width: 260px; white-space: pre-line; font-size: 12px; }

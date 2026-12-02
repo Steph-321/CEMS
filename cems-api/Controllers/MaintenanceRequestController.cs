@@ -482,32 +482,6 @@ namespace cems_api.Controllers
                 Notify(userId!.Value, request, title, message);
         }
 
-        /// <summary>Changes equipment availability/condition and records it in the equipment's history.</summary>
-        private void SetEquipmentStatus(Equipment equipment, string status, string? condition, Caller caller, string note)
-        {
-            if (equipment.AvailabilityStatus == status && (condition is null || equipment.Condition == condition)) return;
-            Db.EquipmentStatusHistories.Add(new EquipmentStatusHistory
-            {
-                EquipmentId = equipment.EquipmentId,
-                ChangedByUserId = caller.UserId,
-                PreviousStatus = equipment.AvailabilityStatus,
-                NewStatus = status,
-                PreviousCondition = equipment.Condition,
-                NewCondition = condition ?? equipment.Condition,
-                ChangeNotes = note,
-            });
-            Db.EquipmentActivityLogs.Add(new EquipmentActivityLog
-            {
-                EquipmentId = equipment.EquipmentId,
-                PerformedByUserId = caller.UserId,
-                ActivityType = "Status Change",
-                ActivityDescription = $"{equipment.AssetCode}: {equipment.AvailabilityStatus} → {status}. {note}",
-            });
-            equipment.AvailabilityStatus = status;
-            if (condition is not null) equipment.Condition = condition;
-            equipment.UpdatedAt = DateTime.UtcNow;
-        }
-
         /// <summary>Request codes look like MR-2026-00001 (year submitted, running number).</summary>
         private async Task<string> NextRequestCodeAsync()
         {

@@ -45,6 +45,7 @@ const navigation = [
   ['maintenance', 'Maintenance', 'maintenance', '/admin/maintenance'],
   ['schedule', 'Equipment Calendar', 'calendar', '/admin/schedule'],
   ['reports', 'Reports & Analytics', 'reports', '/admin/reports'],
+  ['retirement', 'Retirement', 'retirement', '/admin/retirement'],
   ['users', 'User Management', 'users', '/admin/users'],
 ]
 
@@ -55,6 +56,7 @@ const iconPaths = {
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3" /></>,
   reports: <><path d="M4 20V4M4 20h17" /><path d="m7 15 4-4 3 2 5-7" /></>,
   users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1zM16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v1" /></>,
+  retirement: <><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" /></>,
   bell: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
   logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></>,
 }
@@ -170,7 +172,7 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
             </div>
           </div>
           <div className="header-actions">
-            <NotificationBell navigate={navigate} maintenancePath="/admin/maintenance" />
+            <NotificationBell navigate={navigate} basePath="/admin" />
             <div className="admin-profile">
               <button className="admin-profile-trigger" onClick={() => { setProfileOpen((open) => !open); setProfileSaved(false) }} aria-label={`Open ${profile.name} profile`} aria-expanded={profileOpen}>
                 <span className="admin-profile-avatar">{initials}</span>

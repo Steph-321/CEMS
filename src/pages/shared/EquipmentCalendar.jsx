@@ -969,13 +969,8 @@ function Calendar({ setPath }) {
                   {canCancelSelected && (
                     <button type="button" className="staff-schedule-cancel-button" onClick={() => requestCancelSchedule(selectedSchedule)}>Cancel schedule</button>
                   )}
-<<<<<<< HEAD
-                  {role !== 'superadmin' && canCancelSelected && (
-                    <button type="button" className="staff-schedule-cancel-button" onClick={() => requestDeleteSchedule(selectedSchedule)}>Delete schedule</button>
-=======
                   {canCancelSelected && (
                     <button type="button" className="staff-schedule-cancel-button" onClick={() => requestArchiveSchedule(selectedSchedule)}>Archive schedule</button>
->>>>>>> 1af88a7cee7ac1b835cdda0fc03ee6c8e77af45e
                   )}
                   {role === 'staff' && !canCancelSelected && (
                     <p className="staff-schedule-permission-note" title="Only the schedule creator may archive this event">

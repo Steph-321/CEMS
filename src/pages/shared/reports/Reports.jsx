@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiFetch } from '../../../api/client.js'
-import { downloadPdf } from '../../../utils/pdfExport.js'
+import { downloadReportPdf } from '../../../utils/reportPdf.js'
 import { toCsv } from '../../../utils/csv.js'
 import { formatDate, formatPeso, localToday } from '../equipment/equipmentForm.js'
 import { readSignedInUser } from '../users/userHelpers.js'
@@ -189,14 +189,23 @@ function Reports({ Layout, setPath }) {
   }
 
   const exportPdf = () => {
-    const peso = (text) => String(text).replace(/₱/g, 'PHP ')
-    const tableLines = (table) => table.rows.map((row) => peso(row.join(' | ')))
-    downloadPdf(`${fileBase}.pdf`, `CEMS ${tabName} Report`, [
-      { heading: 'Scope', lines: [`Department: ${scopeName}`, `Period: ${periodText}`, `Generated: ${new Date().toLocaleString()} by ${readSignedInUser()?.name || 'CEMS'}`, peso(report.basis)] },
-      { heading: 'Summary', lines: report.summary.map(([label, value, caption]) => peso(`${label}: ${value} (${caption})`)) },
-      { heading: `By ${report.breakdown.headers[0].toLowerCase()}`, lines: [report.breakdown.headers.join(' | '), ...tableLines(report.breakdown)] },
-      { heading: report.table.title, lines: [report.table.headers.join(' | '), ...tableLines(report.table)] },
-    ])
+    // Same scope, summary, breakdown and detail rows as before, laid out as real tables.
+    downloadReportPdf(`${fileBase}.pdf`, {
+      title: `${tabName} Report`,
+      subtitle: `${scopeName}  |  ${periodText}`,
+      meta: [
+        ['Department', scopeName],
+        ['Period', periodText],
+        ['Generated', new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })],
+      ],
+      preparedBy: readSignedInUser()?.name || '',
+      note: report.basis,
+      summary: report.summary.map(([label, value, caption]) => [label, String(value), caption]),
+      tables: [
+        { title: `By ${report.breakdown.headers[0].toLowerCase()}`, ...report.breakdown, empty: 'Nothing to summarize yet.' },
+        { title: report.table.title, caption: `${report.table.rows.length} rows`, ...report.table, empty: tab === 'maintenance' ? 'No maintenance requests in this date range.' : 'No active assets yet.' },
+      ],
+    })
   }
 
   return (

@@ -10,9 +10,9 @@ const bellIcon = (
 
 /**
  * Header bell with an unread badge; opens a side panel of the signed-in user's notifications from the database.
- * Opening a maintenance notification goes to the Maintenance page.
+ * Opening one goes to its page: maintenance requests → Maintenance, retirement decisions → Retirement.
  */
-function NotificationBell({ navigate, maintenancePath }) {
+function NotificationBell({ navigate, basePath }) {
   const [data, setData] = useState({ unread: 0, items: [] })
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState('All')
@@ -51,9 +51,10 @@ function NotificationBell({ navigate, maintenancePath }) {
   const openItem = async (item) => {
     try {
       await markRead(item)
-      if (item.requestId) {
+      const page = item.requestId ? 'maintenance' : item.notificationType === 'Audit' ? 'retirement' : null
+      if (page) {
         setOpen(false)
-        navigate(maintenancePath)
+        navigate(`${basePath}/${page}`)
       }
     } catch (openError) {
       setError(openError.message)
@@ -117,7 +118,7 @@ function NotificationBell({ navigate, maintenancePath }) {
                 <div className="staff-notification-empty">
                   {bellIcon}
                   <strong>{filter === 'Unread' ? 'No unread notifications' : 'No notifications yet'}</strong>
-                  <span>Maintenance updates will appear here.</span>
+                  <span>Maintenance and retirement updates will appear here.</span>
                 </div>
               )}
             </div>
