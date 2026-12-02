@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import seal from '../../assets/campus-seal.png'
 import { getAccountProfileStorageKey, getCurrentUser, clearCurrentUser, updateMyProfile } from '../auth/localAuth.js'
-import { focusScheduleStorageKey } from '../staff/scheduler/scheduleNotifications.js'
-import { useScheduleNotificationFeed } from '../staff/scheduler/useScheduleNotificationFeed.js'
-import { initialNotifications } from './adminData.jsx'
+import ChangePasswordForm from '../shared/ChangePasswordForm.jsx'
+import LogoutConfirm from '../shared/LogoutConfirm.jsx'
+import NotificationBell from '../shared/NotificationBell.jsx'
 
 const profileStorageKey = 'cems-superadmin-profile'
 const defaultProfile = {
@@ -45,8 +45,8 @@ const navigation = [
   ['maintenance', 'Maintenance', 'maintenance', '/superadmin/maintenance'],
   ['schedule', 'Equipment Calendar', 'calendar', '/superadmin/schedule'],
   ['reports', 'Reports & Analytics', 'reports', '/superadmin/reports'],
-  ['users', 'User Management', 'users', '/superadmin/users'],
   ['departments', 'Departments', 'departments', '/superadmin/departments'],
+  ['users', 'User Management', 'users', '/superadmin/users'],
 ]
 
 const iconPaths = {
@@ -74,80 +74,16 @@ function SidebarIcon({ name }) {
 function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, children }) {
   const [profileOpen, setProfileOpen] = useState(false)
   const [profileState, setProfileState] = useState(readProfile)
-  const [notificationCenterOpen, setNotificationCenterOpen] = useState(false)
-  const [notificationFilter, setNotificationFilter] = useState('All')
-  const [systemNotifications, setSystemNotifications] = useState(initialNotifications)
-  const {
-    notifications: scheduleNotifications,
-    markRead: markScheduleRead,
-    markAllRead: markAllScheduleRead,
-  } = useScheduleNotificationFeed('superadmin')
   const { profile, error: profileError } = profileState
   const [profileSaved, setProfileSaved] = useState(false)
-  const notifications = useMemo(() => [
-    ...scheduleNotifications,
-    ...systemNotifications,
-  ], [scheduleNotifications, systemNotifications])
-  const visibleNotifications = useMemo(() => notifications.filter((notification) => {
-    if (notificationFilter === 'All') return true
-    if (notificationFilter === 'Unread') return !notification.read
-    if (['Upcoming', 'Changes', 'Overdue'].includes(notificationFilter)) {
-      return notification.kind === 'schedule' && notification.type === notificationFilter.toLowerCase()
-    }
-    return notification.kind === notificationFilter.toLowerCase()
-  }), [notifications, notificationFilter])
-  const unreadCount = notifications.filter((notification) => !notification.read).length
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const initials = profile.name === 'SuperAdmin'
     ? 'SA'
     : profile.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()
 
-  useEffect(() => {
-    if (!notificationCenterOpen) return undefined
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') setNotificationCenterOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [notificationCenterOpen])
-
   const navigate = (path) => {
     window.history.pushState({}, '', path)
     setPath(path)
-  }
-
-  const openNotification = (notification) => {
-    if (notification.kind === 'schedule') {
-      markScheduleRead(notification.id)
-    } else {
-      setSystemNotifications((current) => current.map((item) => (
-        item.id === notification.id ? { ...item, read: true } : item
-      )))
-    }
-    setNotificationCenterOpen(false)
-    if (!notification.scheduleId) {
-      navigate('/superadmin/notifications')
-      return
-    }
-    localStorage.setItem(focusScheduleStorageKey, notification.scheduleId)
-    navigate('/superadmin/schedule')
-    window.dispatchEvent(new CustomEvent('cems-calendar-focus-schedule', {
-      detail: { scheduleId: notification.scheduleId },
-    }))
-  }
-
-  const markAllNotificationsRead = () => {
-    setSystemNotifications((current) => current.map((item) => ({ ...item, read: true })))
-    markAllScheduleRead()
-  }
-
-  const markNotificationRead = (notification) => {
-    if (notification.kind === 'schedule') {
-      markScheduleRead(notification.id)
-      return
-    }
-    setSystemNotifications((current) => current.map((item) => (
-      item.id === notification.id ? { ...item, read: true } : item
-    )))
   }
 
   const logout = () => {
@@ -203,10 +139,7 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
         </nav>
 
         <div className="admin-sidebar-bottom">
-          <button className={`admin-side-link ${active === 'notifications' ? 'active' : ''}`} aria-label="Notifications" title="Notifications" onClick={() => navigate('/superadmin/notifications')}>
-            <span className="nav-icon"><SidebarIcon name="bell" /></span><span>Notifications</span>
-          </button>
-          <button className="admin-logout" aria-label="Logout" title="Logout" onClick={logout}><span className="nav-icon"><SidebarIcon name="logout" /></span><span>Logout</span></button>
+          <button className="admin-logout" aria-label="Logout" title="Logout" onClick={() => setConfirmLogout(true)}><span className="nav-icon"><SidebarIcon name="logout" /></span><span>Logout</span></button>
         </div>
       </aside>
 
@@ -230,15 +163,7 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
             </div>
           </div>
           <div className="header-actions">
-            <button
-              aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
-              aria-expanded={notificationCenterOpen}
-              className={`header-bell staff-notification-button${notificationCenterOpen ? ' active' : ''}`}
-              onClick={() => setNotificationCenterOpen((open) => !open)}
-            >
-              <SidebarIcon name="bell" />
-              {unreadCount > 0 && <span className="staff-notification-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
-            </button>
+            <NotificationBell navigate={navigate} maintenancePath="/superadmin/maintenance" />
             <div className="admin-profile">
               <button className="admin-profile-trigger" onClick={() => { setProfileOpen((open) => !open); setProfileSaved(false) }} aria-label={`Open ${profile.name} profile`} aria-expanded={profileOpen}>
                 <span className="admin-profile-avatar">{initials}</span>
@@ -276,73 +201,14 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
                     </div>
                     <div className="form-actions"><button type="button" className="secondary-action" onClick={() => { setProfileOpen(false); setProfileSaved(false) }}>Cancel</button><button type="submit" className="primary-action">Save Changes</button></div>
                   </form>
+                  <ChangePasswordForm />
                 </section>
               </div>
             </section>
           ) : <div className="superadmin-page-transition">{actions && <div className="page-actions">{actions}</div>}{children}</div>}
         </div>
       </main>
-      {notificationCenterOpen && (
-        <div
-          className="staff-notification-drawer-scrim"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setNotificationCenterOpen(false)
-          }}
-        >
-          <section className="staff-notification-drawer" role="dialog" aria-modal="true" aria-labelledby="superadmin-notification-drawer-title">
-            <header className="staff-notification-drawer-header">
-              <div><span className="staff-eyebrow">UPDATES &amp; ALERTS</span><h2 id="superadmin-notification-drawer-title">Notification Center</h2></div>
-              <button type="button" aria-label="Close notifications" onClick={() => setNotificationCenterOpen(false)}>×</button>
-            </header>
-            <div className="staff-notification-filter-list" role="group" aria-label="Filter notifications">
-              {['All', 'Unread', 'Upcoming', 'Changes', 'Overdue', 'Maintenance', 'Warranty', 'Audit'].map((filter) => (
-                <button
-                  type="button"
-                  key={filter}
-                  className={notificationFilter === filter ? 'active' : ''}
-                  aria-pressed={notificationFilter === filter}
-                  onClick={() => setNotificationFilter(filter)}
-                >
-                  {filter}
-                </button>
-              ))}
-            </div>
-            <div className="staff-notification-drawer-actions">
-              <span>{unreadCount} unread</span>
-              <button type="button" disabled={!unreadCount} onClick={markAllNotificationsRead}>Mark all read</button>
-            </div>
-            <div className="staff-notification-list">
-              {visibleNotifications.length ? visibleNotifications.map((notification) => (
-                <article className={`staff-notification-item ${notification.kind === 'schedule' ? notification.type : notification.kind}${notification.read ? ' read' : ''}`} key={notification.id}>
-                  <button type="button" className="staff-notification-item-main" onClick={() => openNotification(notification)}>
-                    <span className="staff-notification-item-type">{notification.kind === 'schedule' ? notification.type : notification.kind}</span>
-                    <strong>{notification.title}</strong>
-                    <span>{notification.message}{notification.category ? ` · ${notification.category}` : ''}</span>
-                    <time dateTime={notification.createdAt || undefined}>{notification.time || new Date(notification.createdAt).toLocaleString()}</time>
-                  </button>
-                  {!notification.read && (
-                    <button type="button" className="staff-notification-mark-read" onClick={() => markNotificationRead(notification)}>
-                      Mark read
-                    </button>
-                  )}
-                </article>
-              )) : (
-                <div className="staff-notification-empty">
-                  <SidebarIcon name="bell" />
-                  <strong>No {notificationFilter === 'All' ? '' : notificationFilter.toLowerCase()} notifications</strong>
-                  <span>Schedule updates and system alerts will appear here.</span>
-                </div>
-              )}
-            </div>
-            <div className="staff-notification-drawer-actions">
-              <button type="button" onClick={() => { setNotificationCenterOpen(false); navigate('/superadmin/notifications') }}>
-                View all notifications →
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+      {confirmLogout && <LogoutConfirm onCancel={() => setConfirmLogout(false)} onConfirm={logout} />}
     </div>
   )
 }

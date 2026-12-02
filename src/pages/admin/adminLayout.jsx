@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
-import { apiFetch } from '../../api/client.js'
+import { useState } from 'react'
+import ChangePasswordForm from '../shared/ChangePasswordForm.jsx'
+import LogoutConfirm from '../shared/LogoutConfirm.jsx'
+import NotificationBell from '../shared/NotificationBell.jsx'
 import seal from '../../assets/campus-seal.png'
 import { getAccountProfileStorageKey, getCurrentUser, clearCurrentUser, updateMyProfile } from '../auth/localAuth.js'
 
@@ -76,21 +78,7 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
       return ''
     }
   })()
-  const [unreadCount, setUnreadCount] = useState(0)
-
-  // Unread notifications badge; refreshed when a page marks notifications read.
-  useEffect(() => {
-    let cancelled = false
-    const refresh = () => apiFetch('/notifications')
-      .then((result) => { if (!cancelled) setUnreadCount(result.unread) })
-      .catch(() => {})
-    refresh()
-    window.addEventListener('cems-notifications-changed', refresh)
-    return () => {
-      cancelled = true
-      window.removeEventListener('cems-notifications-changed', refresh)
-    }
-  }, [])
+  const [confirmLogout, setConfirmLogout] = useState(false)
 
   const [profileOpen, setProfileOpen] = useState(false)
   const [profileState, setProfileState] = useState(readProfile)
@@ -158,10 +146,7 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
         </nav>
 
         <div className="admin-sidebar-bottom">
-          <button className={`admin-side-link ${active === 'notifications' ? 'active' : ''}`} aria-label="Notifications" title="Notifications" onClick={() => navigate('/admin/notifications')}>
-            <span className="nav-icon"><SidebarIcon name="bell" /></span><span>Notifications</span>
-          </button>
-          <button className="admin-logout" aria-label="Logout" title="Logout" onClick={logout}><span className="nav-icon"><SidebarIcon name="logout" /></span><span>Logout</span></button>
+          <button className="admin-logout" aria-label="Logout" title="Logout" onClick={() => setConfirmLogout(true)}><span className="nav-icon"><SidebarIcon name="logout" /></span><span>Logout</span></button>
         </div>
       </aside>
 
@@ -185,10 +170,7 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
             </div>
           </div>
           <div className="header-actions">
-            <button aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} className="header-bell staff-notification-button" onClick={() => navigate('/admin/notifications')}>
-              <SidebarIcon name="bell" />
-              {unreadCount > 0 && <span className="staff-notification-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
-            </button>
+            <NotificationBell navigate={navigate} maintenancePath="/admin/maintenance" />
             <div className="admin-profile">
               <button className="admin-profile-trigger" onClick={() => { setProfileOpen((open) => !open); setProfileSaved(false) }} aria-label={`Open ${profile.name} profile`} aria-expanded={profileOpen}>
                 <span className="admin-profile-avatar">{initials}</span>
@@ -226,12 +208,14 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
                     </div>
                     <div className="form-actions"><button type="button" className="secondary-action" onClick={() => { setProfileOpen(false); setProfileSaved(false) }}>Cancel</button><button type="submit" className="primary-action">Save Changes</button></div>
                   </form>
+                  <ChangePasswordForm />
                 </section>
               </div>
             </section>
           ) : <>{actions && <div className="page-actions">{actions}</div>}{children}</>}
         </div>
       </main>
+      {confirmLogout && <LogoutConfirm onCancel={() => setConfirmLogout(false)} onConfirm={logout} />}
     </div>
   )
 }
