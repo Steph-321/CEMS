@@ -6,8 +6,6 @@ using cems_api.Data;
 using cems_api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
 
 // ── CLI: init-admin ───────────────────────────────────────
 // Run with: dotnet run --project cems-api -- init-admin
@@ -17,7 +15,7 @@ if (args.Contains("init-admin"))
 {
     // Build only what is needed: DbContext + BCrypt — no HTTP pipeline.
     builder.Services.AddDbContext<CemsDbContext>(options =>
-        options.UseSqlServer(connectionString));
+        options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
     var cliApp = builder.Build();
     await SuperAdminInitializer.RunAsync(cliApp.Services);
@@ -26,7 +24,7 @@ if (args.Contains("init-admin"))
 
 // ── Database ─────────────────────────────────────────────
 builder.Services.AddDbContext<CemsDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // ── JWT Auth ─────────────────────────────────────────────
 var jwtKey = builder.Configuration["Jwt:SecretKey"]
