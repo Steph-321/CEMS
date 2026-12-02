@@ -1,25 +1,70 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using cems_api.Models;
+using Microsoft.EntityFrameworkCore;
+using cems_api.Data;
 
 namespace cems_api.Controllers
 {
+    /// <summary>The signed-in user's own notifications. Read state can change; notifications are never deleted.</summary>
     [ApiController]
-    [Route("api/[controller]")]
-    public class NotificationController : ControllerBase
+    [Route("api/notifications")]
+    [Authorize]
+    public class NotificationController : ApiControllerBase
     {
+        public NotificationController(CemsDbContext db) : base(db) { }
+
+        // ── GET /api/notifications ───────────────────────────
         [HttpGet]
-        public IActionResult GetAll() => Ok(new List<Notification>());
+        public async Task<IActionResult> GetMine()
+        {
+            var caller = await GetCallerAsync();
+            if (caller is null) return Unauthorized();
 
-        [HttpGet("{id}")]
-        public IActionResult GetById(int id) => Ok(new Notification());
+            var mine = Db.Notifications.AsNoTracking().Where(n => n.RecipientUserId == caller.UserId);
+            var items = await mine
+                .OrderByDescending(n => n.CreatedAt)
+                .Take(100)
+                .Select(n => new
+                {
+                    n.NotificationId,
+                    n.NotificationType,
+                    n.Title,
+                    n.Message,
+                    n.IsRead,
+                    n.CreatedAt,
+                    n.RequestId,
+                    n.EquipmentId,
+                    RequestCode = Db.MaintenanceRequests.Where(r => r.RequestId == n.RequestId).Select(r => r.RequestCode).FirstOrDefault(),
+                })
+                .ToListAsync();
+            return Ok(new { Unread = await mine.CountAsync(n => !n.IsRead), Items = items });
+        }
 
-        [HttpPost]
-        public IActionResult Create([FromBody] Notification notification) => CreatedAtAction(nameof(GetById), new { id = notification.NotificationId }, notification);
+        // ── PATCH /api/notifications/{id}/read ───────────────
+        [HttpPatch("{id:int}/read")]
+        public async Task<IActionResult> MarkRead(int id)
+        {
+            var caller = await GetCallerAsync();
+            if (caller is null) return Unauthorized();
 
-        [HttpPut("{id}")]
-        public IActionResult Update(int id, [FromBody] Notification notification) => NoContent();
+            var notification = await Db.Notifications.FirstOrDefaultAsync(n => n.NotificationId == id && n.RecipientUserId == caller.UserId);
+            if (notification is null) return NotFound(new { message = "Notification not found." });
+            notification.IsRead = true;
+            await Db.SaveChangesAsync();
+            return NoContent();
+        }
 
-        [HttpDelete("{id}")]
-        public IActionResult Delete(int id) => NoContent();
+        // ── PATCH /api/notifications/read-all ────────────────
+        [HttpPatch("read-all")]
+        public async Task<IActionResult> MarkAllRead()
+        {
+            var caller = await GetCallerAsync();
+            if (caller is null) return Unauthorized();
+
+            await Db.Notifications
+                .Where(n => n.RecipientUserId == caller.UserId && !n.IsRead)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(n => n.IsRead, true));
+            return NoContent();
+        }
     }
 }

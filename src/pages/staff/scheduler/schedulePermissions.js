@@ -15,28 +15,28 @@ const permissionMatrix = {
   superadmin: {
     canCreateSchedule: true,
     canEditSchedule: true,
-    canDeleteSchedule: true,
+    canArchiveSchedule: true,
     canManageQuarterlyRules: true,
     canUpdateStatus: true,
   },
   admin: {
     canCreateSchedule: true,
     canEditSchedule: true,
-    canDeleteSchedule: true,
+    canArchiveSchedule: true,
     canManageQuarterlyRules: false,
     canUpdateStatus: true,
   },
   staff: {
     canCreateSchedule: true,
     canEditSchedule: true,
-    canDeleteSchedule: true,
+    canArchiveSchedule: true,
     canManageQuarterlyRules: false,
     canUpdateStatus: true,
   },
   viewer: {
     canCreateSchedule: false,
     canEditSchedule: false,
-    canDeleteSchedule: false,
+    canArchiveSchedule: false,
     canManageQuarterlyRules: false,
     canUpdateStatus: false,
   },
@@ -115,7 +115,7 @@ export function getSchedulePermissions(role, schedule = null, actor = getSchedul
       && (!isStaff || String(type || '').toLowerCase().includes('inspect'))
       && (frequency !== 'quarterly' || isAdmin),
     canEditSchedule: permissions.canEditSchedule && (!isStaff || isAssignedToActor),
-    canDeleteSchedule: permissions.canDeleteSchedule && (!isStaff || isCreatedByActor),
+    canArchiveSchedule: permissions.canArchiveSchedule && (!isStaff || isCreatedByActor),
     canManageQuarterlyRules: permissions.canManageQuarterlyRules,
     canUpdateStatus: permissions.canUpdateStatus && (!isStaff || isAssignedToActor),
   }
@@ -130,7 +130,7 @@ export function canEditSchedule(role, schedule, actor) {
 }
 
 export function canCancelSchedule(role, schedule, actor) {
-  return getSchedulePermissions(role, schedule, actor).canDeleteSchedule
+  return getSchedulePermissions(role, schedule, actor).canArchiveSchedule
 }
 
 export function canManageQuarterlySeries(role) {

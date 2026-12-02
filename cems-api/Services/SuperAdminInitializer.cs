@@ -119,17 +119,6 @@ namespace cems_api.Services
 
             db.Users.Add(user);
 
-            var audit = new AuditLog
-            {
-                PerformedByUserId = user.UserId,
-                EntityType  = "User",
-                EntityId    = user.UserId,
-                ActionType  = "Create",
-                Description = $"Initial SuperAdmin account '{username}' created via CLI.",
-                PerformedAt = DateTime.UtcNow,
-            };
-            db.AuditLogs.Add(audit);
-
             await db.SaveChangesAsync();
 
             Console.WriteLine();

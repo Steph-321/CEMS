@@ -31,18 +31,20 @@ namespace cems_api.Controllers
                 return BadRequest(new { message = "Username/email and password are required." });
 
             var identifier = req.UsernameOrEmail.Trim().ToLowerInvariant();
+            // Usernames are stored with a leading "@"; accept "stephanie" and "@stephanie" alike.
+            var asUsername = "@" + identifier.TrimStart('@');
 
             var user = await _db.Users
                 .Include(u => u.Role)
                 .FirstOrDefaultAsync(u =>
-                    u.Username.ToLower() == identifier ||
+                    u.Username.ToLower() == asUsername ||
                     u.Email.ToLower()    == identifier);
 
             if (user is null)
-                return Unauthorized(new { message = "No account matches that username or email." });
+                return Unauthorized(new { message = "Incorrect username or password." });
 
             if (!BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
-                return Unauthorized(new { message = "Incorrect password." });
+                return Unauthorized(new { message = "Incorrect username or password." });
 
             if (user.AccountStatus != "Active")
                 return Unauthorized(new { message = "This account is deactivated. Contact an administrator." });
@@ -62,120 +64,55 @@ namespace cems_api.Controllers
                 Email        = user.Email,
                 Role         = roleName,
                 DepartmentId = user.DepartmentId,
+                MustChangePassword = user.MustChangePassword,
             });
         }
 
-        // ── POST /api/auth/register ──────────────────────────
-        /// <summary>
-        /// Creates a new Administrator or Staff account.
-        /// - SuperAdmin accounts cannot be created through this endpoint.
-        /// - Only SuperAdmin may create Administrator accounts (enforced via [Authorize]).
-        /// - Administrators may create Staff accounts (enforced via [Authorize]).
-        /// - DepartmentId and RoleId supplied by the client are validated server-side.
-        ///   They are NEVER trusted without verification.
-        /// </summary>
-        [HttpPost("register")]
-        [Authorize(Roles = $"{Roles.SuperAdmin},{Roles.Administrator}")]
-        public async Task<IActionResult> Register([FromBody] RegisterRequest req)
+        // ── PUT /api/auth/profile ────────────────────────────
+        /// <summary>Lets any signed-in user correct their own name and email.</summary>
+        [HttpPut("profile")]
+        [Authorize]
+        public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest req)
         {
-            if (string.IsNullOrWhiteSpace(req.FullName)  ||
-                string.IsNullOrWhiteSpace(req.Username)  ||
-                string.IsNullOrWhiteSpace(req.Email)     ||
-                string.IsNullOrWhiteSpace(req.Password))
-                return BadRequest(new { message = "All fields are required." });
+            var id = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var user = int.TryParse(id, out var userId)
+                ? await _db.Users.FirstOrDefaultAsync(u => u.UserId == userId && u.AccountStatus == "Active")
+                : null;
+            if (user is null) return Unauthorized();
 
-            // ── Resolve the calling user's role ──────────────────
-            var callerUsername = User.Identity?.Name
-                ?? User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
-            var callerRoleName = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
-                ?? User.FindFirst("http://schemas.microsoft.com/ws/2008/06/identity/claims/role")?.Value;
+            var email = req.Email.Trim().ToLowerInvariant();
+            if (await _db.Users.AnyAsync(u => u.UserId != user.UserId && u.Email.ToLower() == email))
+                return Conflict(new { message = "That email is already used by another account." });
 
-            // ── Reject SuperAdmin creation via API ───────────────
-            var requestedRole = await _db.Roles.FindAsync(req.RoleId);
-            if (requestedRole is null)
-                return BadRequest(new { message = "Invalid role." });
-
-            if (requestedRole.RoleName == Roles.SuperAdmin)
-                return Forbid(); // SuperAdmin can only be created via CLI init-admin
-
-            // ── Administrators can only create Staff ──────────────
-            if (callerRoleName == Roles.Administrator &&
-                requestedRole.RoleName != Roles.Staff)
-                return Forbid();
-
-            // ── Administrators can only create Staff in their own department ──
-            if (callerRoleName == Roles.Administrator)
-            {
-                // Resolve caller's DepartmentId from the database — not from the JWT claim
-                var callerEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
-                    ?? User.FindFirst("email")?.Value;
-
-                var callerDeptId = await _db.Users
-                    .Where(u => u.Email.ToLower() == (callerEmail ?? "").ToLower())
-                    .Select(u => u.DepartmentId)
-                    .FirstOrDefaultAsync();
-
-                if (callerDeptId == null)
-                    return Forbid();
-
-                if (req.DepartmentId != callerDeptId)
-                    return Forbid();
-            }
-
-            // ── DepartmentId requirement ─────────────────────────
-            if (requestedRole.RoleName != Roles.SuperAdmin && req.DepartmentId is null)
-                return BadRequest(new { message = "DepartmentId is required for Administrator and Staff accounts." });
-
-            if (req.DepartmentId.HasValue)
-            {
-                var deptExists = await _db.Departments
-                    .AnyAsync(d => d.DepartmentId == req.DepartmentId && d.IsActive);
-                if (!deptExists)
-                    return BadRequest(new { message = "Department not found or is inactive." });
-            }
-
-            // ── Uniqueness check ─────────────────────────────────
-            var username = req.Username.Trim().TrimStart('@');
-            var email    = req.Email.Trim().ToLowerInvariant();
-
-            var exists = await _db.Users.AnyAsync(u =>
-                u.Username.ToLower() == ("@" + username.ToLower()) ||
-                u.Email.ToLower()    == email);
-
-            if (exists)
-                return Conflict(new { message = "Username or email is already in use." });
-
-            // ── Resolve caller's UserId for CreatedByUserId ───────
-            int? createdByUserId = null;
-            {
-                var callerEmail2 = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
-                    ?? User.FindFirst("email")?.Value;
-                if (!string.IsNullOrEmpty(callerEmail2))
-                {
-                    createdByUserId = await _db.Users
-                        .Where(u => u.Email.ToLower() == callerEmail2.ToLower())
-                        .Select(u => (int?)u.UserId)
-                        .FirstOrDefaultAsync();
-                }
-            }
-
-            var user = new Users
-            {
-                FullName        = req.FullName.Trim(),
-                Username        = "@" + username,
-                Email           = email,
-                PasswordHash    = BCrypt.Net.BCrypt.HashPassword(req.Password),
-                RoleId          = req.RoleId,
-                DepartmentId    = req.DepartmentId,
-                AccountStatus   = "Active",
-                CreatedAt       = DateTime.UtcNow,
-                CreatedByUserId = createdByUserId,
-            };
-
-            _db.Users.Add(user);
+            user.FullName = req.FullName.Trim();
+            user.Email = email;
             await _db.SaveChangesAsync();
+            return Ok(new { user.FullName, user.Email });
+        }
 
-            return CreatedAtAction(nameof(Login), new { message = "Account created.", userId = user.UserId });
+        // ── POST /api/auth/change-password ───────────────────
+        /// <summary>Changes the signed-in user's own password and clears the temporary-password flag.</summary>
+        [HttpPost("change-password")]
+        [Authorize]
+        public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest req)
+        {
+            var id = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var user = int.TryParse(id, out var userId)
+                ? await _db.Users.FirstOrDefaultAsync(u => u.UserId == userId && u.AccountStatus == "Active")
+                : null;
+            if (user is null) return Unauthorized();
+
+            if (!BCrypt.Net.BCrypt.Verify(req.CurrentPassword, user.PasswordHash))
+                return BadRequest(new { message = "The current password is incorrect." });
+            if (req.NewPassword == req.CurrentPassword)
+                return BadRequest(new { message = "Choose a new password that is different from your current password." });
+            if (!PasswordRules.IsStrongEnough(req.NewPassword))
+                return BadRequest(new { message = $"The new password must have {PasswordRules.Description}." });
+
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
+            user.MustChangePassword = false;
+            await _db.SaveChangesAsync();
+            return NoContent();
         }
     }
 }

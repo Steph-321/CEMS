@@ -86,11 +86,18 @@ builder.Services.AddScoped<GoogleAuthorizationCodeFlow>(services =>
 
 // ── Services ──────────────────────────────────────────────
 builder.Services.AddScoped<TokenService>();
+<<<<<<< HEAD
 builder.Services.AddScoped<IGoogleOAuthService, GoogleOAuthService>();
 builder.Services.AddScoped<IGoogleOAuthStateStore, GoogleOAuthStateStore>();
 builder.Services.AddScoped<IGoogleEmailService, GoogleEmailService>();
 builder.Services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
 builder.Services.AddControllers();
+=======
+// All DateTimes are stored in UTC. SQL Server hands them back without a time zone, so mark them
+// as UTC when sending JSON ("...Z"); the browser then shows them in the user's local time.
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter()));
+>>>>>>> 850e62d173f7d8fbba5bd15ae5df9ed933ee6069
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddExceptionHandler<GoogleIntegrationExceptionHandler>();

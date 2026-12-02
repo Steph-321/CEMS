@@ -167,8 +167,8 @@ function Inventory({ setPath }) {
 
   useEffect(() => {
     if (initialHealthFilter) sessionStorage.removeItem(inventoryHealthFilterStorageKey)
-    const syncSchedules = (event) => {
-      setSchedules(Array.isArray(event.detail?.schedules) ? event.detail.schedules : readScheduleList())
+    const syncSchedules = () => {
+      setSchedules(readScheduleList()) // re-read so archived schedules stay hidden
     }
     const onStorage = (event) => {
       if (event.key === scheduleStorageKey) setSchedules(readScheduleList())

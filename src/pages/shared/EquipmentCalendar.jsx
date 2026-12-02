@@ -110,7 +110,7 @@ function Calendar({ setPath }) {
   const assets = initialEquipment
   const { role } = useSchedulerRole()
   const actor = useMemo(() => getScheduleActor(role), [role])
-  const [schedules, setSchedules] = useState(readScheduleList)
+  const [schedules, setSchedules] = useState(() => readScheduleList(true))
   const [focusedScheduleIdOnMount] = useState(() => localStorage.getItem(focusScheduleStorageKey))
   const focusedScheduleOnMount = schedules.find((schedule) => schedule.id === focusedScheduleIdOnMount)
   const [createInspectionOnMount] = useState(() => (
@@ -138,8 +138,8 @@ function Calendar({ setPath }) {
   const [scheduleError, setScheduleError] = useState('')
   const [cancelTarget, setCancelTarget] = useState(null)
   const [cancelScope, setCancelScope] = useState('occurrence')
-  const [deleteTarget, setDeleteTarget] = useState(null)
-  const [deleteScope, setDeleteScope] = useState('occurrence')
+  const [archiveTarget, setArchiveTarget] = useState(null)
+  const [archiveScope, setArchiveScope] = useState('occurrence')
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('All')
   const [scheduleToast, setScheduleToast] = useState('')
@@ -164,6 +164,7 @@ function Calendar({ setPath }) {
     const query = search.trim().toLowerCase()
     return schedules
       .filter((schedule) => {
+        if (schedule.archived) return false
         const matchesCategory = categoryFilter === 'All' || eventCategory(schedule) === categoryFilter
         const matchesSearch = !query || [
           schedule.title,
@@ -178,10 +179,10 @@ function Calendar({ setPath }) {
 
   useEffect(() => {
     const syncSchedules = (event) => {
-      setSchedules(Array.isArray(event.detail?.schedules) ? event.detail.schedules : readScheduleList())
+      setSchedules(Array.isArray(event.detail?.schedules) ? event.detail.schedules : readScheduleList(true))
     }
     const onStorage = (event) => {
-      if (event.key === scheduleStorageKey) setSchedules(readScheduleList())
+      if (event.key === scheduleStorageKey) setSchedules(readScheduleList(true))
     }
     window.addEventListener(scheduleListEvent, syncSchedules)
     window.addEventListener('storage', onStorage)
@@ -218,8 +219,8 @@ function Calendar({ setPath }) {
         setPastDateWarning(null)
       } else if (cancelTarget) {
         setCancelTarget(null)
-      } else if (deleteTarget) {
-        setDeleteTarget(null)
+      } else if (archiveTarget) {
+        setArchiveTarget(null)
       } else if (quarterlyRuleOpen) {
         setQuarterlyRuleOpen(false)
       } else if (selectedScheduleId) {
@@ -231,7 +232,7 @@ function Calendar({ setPath }) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [pastDateWarning, cancelTarget, deleteTarget, quarterlyRuleOpen, selectedScheduleId, mode])
+  }, [pastDateWarning, cancelTarget, archiveTarget, quarterlyRuleOpen, selectedScheduleId, mode])
 
   const monthCells = useMemo(() => {
     const first = new Date(month.getFullYear(), month.getMonth(), 1)
@@ -496,45 +497,49 @@ function Calendar({ setPath }) {
     setCancelScope('occurrence')
   }
 
-  const requestDeleteSchedule = (schedule) => {
+  const requestArchiveSchedule = (schedule) => {
     if (!canCancelSchedule(role, schedule, actor)) {
-      setScheduleError('You can only delete schedules you created.')
+      setScheduleError('You can only archive schedules you created.')
       return
     }
     setScheduleError('')
-    setDeleteTarget(schedule)
-    setDeleteScope('occurrence')
+    setArchiveTarget(schedule)
+    setArchiveScope('occurrence')
   }
 
-  const confirmDeleteSchedule = () => {
-    if (!deleteTarget) return
-    if (!canCancelSchedule(role, deleteTarget, actor)) {
-      setScheduleError('You can only delete schedules you created.')
+  const confirmArchiveSchedule = () => {
+    if (!archiveTarget) return
+    if (!canCancelSchedule(role, archiveTarget, actor)) {
+      setScheduleError('You can only archive schedules you created.')
       return
     }
-    const targets = deleteTarget.seriesId && deleteScope === 'series' && canManageQuarterlySeries(role)
-      ? schedules.filter((schedule) => schedule.seriesId === deleteTarget.seriesId)
-      : [deleteTarget]
+    const targets = archiveTarget.seriesId && archiveScope === 'series' && canManageQuarterlySeries(role)
+      ? schedules.filter((schedule) => schedule.seriesId === archiveTarget.seriesId)
+      : [archiveTarget]
     const targetIds = new Set(targets.map((schedule) => schedule.id))
-    const nextSchedules = schedules.filter((schedule) => !targetIds.has(schedule.id))
+    // Archive instead of delete: the record stays in storage but is hidden from the calendar.
+    const archivedAt = new Date().toISOString()
+    const nextSchedules = schedules.map((schedule) => targetIds.has(schedule.id)
+      ? { ...schedule, archived: true, archivedAt, archivedByUserId: actor.id }
+      : schedule)
     try {
       saveScheduleList(nextSchedules)
     } catch (saveError) {
-      setScheduleError(saveError instanceof Error ? saveError.message : 'Schedule could not be deleted.')
-      setDeleteTarget(null)
+      setScheduleError(saveError instanceof Error ? saveError.message : 'Schedule could not be archived.')
+      setArchiveTarget(null)
       return
     }
     recordScheduleChange({
-      action: 'deleted',
-      schedule: deleteTarget,
+      action: 'archived',
+      schedule: archiveTarget,
       actorName: actor.name,
       count: targets.length,
     })
-    setDeleteTarget(null)
+    setArchiveTarget(null)
     setSelectedScheduleId(null)
     setScheduleDraft(null)
     setScheduleError('')
-    setScheduleToast(`${targets.length} schedule${targets.length === 1 ? '' : 's'} deleted.`)
+    setScheduleToast(`${targets.length} schedule${targets.length === 1 ? '' : 's'} archived.`)
   }
 
   const confirmCancelSchedule = () => {
@@ -925,11 +930,11 @@ function Calendar({ setPath }) {
                     <button type="button" className="staff-schedule-cancel-button" onClick={() => requestCancelSchedule(selectedSchedule)}>Cancel schedule</button>
                   )}
                   {canCancelSelected && (
-                    <button type="button" className="staff-schedule-cancel-button" onClick={() => requestDeleteSchedule(selectedSchedule)}>Delete schedule</button>
+                    <button type="button" className="staff-schedule-cancel-button" onClick={() => requestArchiveSchedule(selectedSchedule)}>Archive schedule</button>
                   )}
                   {role === 'staff' && !canCancelSelected && (
-                    <p className="staff-schedule-permission-note" title="Only the schedule creator may delete this event">
-                      Only the schedule creator may delete this event.
+                    <p className="staff-schedule-permission-note" title="Only the schedule creator may archive this event">
+                      Only the schedule creator may archive this event.
                     </p>
                   )}
                   <button type="button" className="staff-schedule-view-asset" onClick={() => viewScheduleAsset(selectedSchedule)}>
@@ -1071,23 +1076,23 @@ function Calendar({ setPath }) {
         </div>
       )}
 
-      {deleteTarget && (
-        <div className="staff-schedule-modal-scrim" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDeleteTarget(null)}>
-          <section className="staff-schedule-modal staff-schedule-past-date-warning" role="alertdialog" aria-modal="true" aria-labelledby="delete-schedule-title">
+      {archiveTarget && (
+        <div className="staff-schedule-modal-scrim" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setArchiveTarget(null)}>
+          <section className="staff-schedule-modal staff-schedule-past-date-warning" role="alertdialog" aria-modal="true" aria-labelledby="archive-schedule-title">
             <span className="staff-schedule-modal-icon">!</span>
-            <h2 id="delete-schedule-title">Delete this schedule?</h2>
-            {deleteTarget.seriesId && canManageQuarterlySeries(role) && (
-              <label className="staff-schedule-cancel-scope">Delete
-                <select value={deleteScope} onChange={(event) => setDeleteScope(event.target.value)}>
+            <h2 id="archive-schedule-title">Archive this schedule?</h2>
+            {archiveTarget.seriesId && canManageQuarterlySeries(role) && (
+              <label className="staff-schedule-cancel-scope">Archive
+                <select value={archiveScope} onChange={(event) => setArchiveScope(event.target.value)}>
                   <option value="occurrence">This occurrence only</option>
                   <option value="series">The entire quarterly series</option>
                 </select>
               </label>
             )}
             {scheduleError && <p className="staff-schedule-form-error" role="alert">{scheduleError}</p>}
-            <p>This permanently removes {deleteTarget.title} from the calendar.</p>
-            <button type="button" className="staff-schedule-modal-primary" onClick={confirmDeleteSchedule}>Delete schedule</button>
-            <button type="button" className="staff-schedule-modal-secondary" onClick={() => { setDeleteTarget(null); setScheduleError('') }}>Keep schedule</button>
+            <p>{archiveTarget.title} will be hidden from the calendar. Nothing is deleted; the record is kept for history.</p>
+            <button type="button" className="staff-schedule-modal-primary" onClick={confirmArchiveSchedule}>Archive schedule</button>
+            <button type="button" className="staff-schedule-modal-secondary" onClick={() => { setArchiveTarget(null); setScheduleError('') }}>Keep schedule</button>
           </section>
         </div>
       )}

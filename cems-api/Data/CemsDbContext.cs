@@ -8,6 +8,7 @@ namespace cems_api.Data
         public CemsDbContext(DbContextOptions<CemsDbContext> options) : base(options) { }
 
         // ── DbSets ───────────────────────────────────────────────
+<<<<<<< HEAD
         public DbSet<Department>                   Departments                   { get; set; }
         public DbSet<Role>                         Roles                         { get; set; }
         public DbSet<Users>                        Users                         { get; set; }
@@ -31,6 +32,47 @@ namespace cems_api.Data
         public DbSet<SystemSetting>                SystemSettings                { get; set; }
         public DbSet<GoogleOAuthToken>              GoogleOAuthTokens             { get; set; }
         public DbSet<GoogleOAuthState>              GoogleOAuthStates             { get; set; }
+=======
+        public DbSet<Department>             Departments              { get; set; }
+        public DbSet<Role>                   Roles                    { get; set; }
+        public DbSet<Users>                  Users                    { get; set; }
+        public DbSet<EquipmentCategory>      EquipmentCategories      { get; set; }
+        public DbSet<Equipment>              Equipment                { get; set; }
+        public DbSet<EquipmentStatusHistory> EquipmentStatusHistories { get; set; }
+        public DbSet<EquipmentActivityLog>   EquipmentActivityLogs    { get; set; }
+        public DbSet<MaintenanceRequest>     MaintenanceRequests      { get; set; }
+        public DbSet<MaintenanceAssignment>  MaintenanceAssignments   { get; set; }
+        public DbSet<MaintenanceLog>         MaintenanceLogs          { get; set; }
+        public DbSet<MaintenanceRequestHistory> MaintenanceRequestHistories { get; set; }
+        public DbSet<Inspection>             Inspections              { get; set; }
+        public DbSet<EquipmentSchedule>      EquipmentSchedules       { get; set; }
+        public DbSet<Notification>           Notifications            { get; set; }
+        public DbSet<DepreciationRecord>     DepreciationRecords      { get; set; }
+        public DbSet<RetirementAssessment>   RetirementAssessments    { get; set; }
+
+        // ── No-deletion rule ─────────────────────────────────────
+        // Records are never deleted, only archived. Any code path that tries to delete
+        // a row is rejected here, so the rule holds even if a controller gets it wrong.
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            RejectDeletes();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            RejectDeletes();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        private void RejectDeletes()
+        {
+            var deleted = ChangeTracker.Entries().FirstOrDefault(e => e.State == EntityState.Deleted);
+            if (deleted != null)
+                throw new InvalidOperationException(
+                    $"Deleting {deleted.Entity.GetType().Name} records is not allowed. Archive the record instead.");
+        }
+>>>>>>> 850e62d173f7d8fbba5bd15ae5df9ed933ee6069
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -43,11 +85,12 @@ namespace cems_api.Data
             {
                 e.ToTable("Department");
                 e.HasKey(d => d.DepartmentId);
-                e.Property(d => d.Code).IsRequired().HasMaxLength(20);
+                e.Property(d => d.Code).IsRequired().HasMaxLength(30);
                 e.Property(d => d.Name).IsRequired().HasMaxLength(150);
-                e.Property(d => d.DepartmentHead).HasMaxLength(120);
+                e.Property(d => d.DepartmentHead).HasMaxLength(255);
                 e.Property(d => d.ContactEmail).HasMaxLength(150);
                 e.Property(d => d.IsActive).IsRequired().HasDefaultValue(true);
+                e.Property(d => d.IsArchived).IsRequired().HasDefaultValue(false);
                 e.Property(d => d.CreatedAt).IsRequired();
 
                 e.HasIndex(d => d.Code).IsUnique();
@@ -67,12 +110,12 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
-            // 3. USER
+            // 3. USERS  ("USER" is a reserved word in SQL Server)
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<Users>(e =>
             {
-                e.ToTable("User", t => t.HasCheckConstraint(
-                    "CK_User_AccountStatus",
+                e.ToTable("Users", t => t.HasCheckConstraint(
+                    "CK_Users_AccountStatus",
                     "[AccountStatus] IN ('Active','Deactivated')"));
 
                 e.HasKey(u => u.UserId);
@@ -81,6 +124,7 @@ namespace cems_api.Data
                 e.Property(u => u.Email).IsRequired().HasMaxLength(150);
                 e.Property(u => u.PasswordHash).IsRequired().HasMaxLength(255);
                 e.Property(u => u.AccountStatus).IsRequired().HasMaxLength(20).HasDefaultValue("Active");
+                e.Property(u => u.MustChangePassword).IsRequired().HasDefaultValue(false);
                 e.Property(u => u.CreatedAt).IsRequired();
 
                 e.HasIndex(u => u.Username).IsUnique();
@@ -98,36 +142,15 @@ namespace cems_api.Data
                  .HasForeignKey(u => u.DepartmentId)
                  .OnDelete(DeleteBehavior.Restrict);
 
-                // Self-referencing CreatedByUserId — SET NULL on creator deletion
-                e.HasOne<Users>()
+                // Self-referencing CreatedByUserId. SQL Server forbids SET NULL on self-references.
+                e.HasOne(u => u.CreatedBy)
                  .WithMany()
                  .HasForeignKey(u => u.CreatedByUserId)
-                 .OnDelete(DeleteBehavior.SetNull);
+                 .OnDelete(DeleteBehavior.NoAction);
             });
 
             // ════════════════════════════════════════════════════
-            // 4. CAMPUS LOCATION
-            // ════════════════════════════════════════════════════
-            modelBuilder.Entity<CampusLocation>(e =>
-            {
-                e.ToTable("CampusLocation");
-                e.HasKey(c => c.LocationId);
-                e.Property(c => c.BuildingName).IsRequired().HasMaxLength(100);
-                e.Property(c => c.RoomNumber).IsRequired().HasMaxLength(30);
-                e.Property(c => c.Description).HasMaxLength(255);
-                e.Property(c => c.IsActive).IsRequired().HasDefaultValue(true);
-
-                e.HasIndex(c => c.DepartmentId);
-                e.HasIndex(c => new { c.DepartmentId, c.BuildingName, c.RoomNumber }).IsUnique();
-
-                e.HasOne(c => c.Department)
-                 .WithMany()
-                 .HasForeignKey(c => c.DepartmentId)
-                 .OnDelete(DeleteBehavior.Restrict);
-            });
-
-            // ════════════════════════════════════════════════════
-            // 5. EQUIPMENT CATEGORY
+            // 4. EQUIPMENT CATEGORY
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<EquipmentCategory>(e =>
             {
@@ -135,13 +158,13 @@ namespace cems_api.Data
                 e.HasKey(c => c.CategoryId);
                 e.Property(c => c.CategoryName).IsRequired().HasMaxLength(100);
                 e.Property(c => c.Description).HasMaxLength(255);
-                e.Property(c => c.IsActive).IsRequired().HasDefaultValue(true);
+                e.Property(c => c.IsArchived).IsRequired().HasDefaultValue(false);
 
                 e.HasIndex(c => c.CategoryName).IsUnique();
             });
 
             // ════════════════════════════════════════════════════
-            // 6. EQUIPMENT
+            // 5. EQUIPMENT
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<Equipment>(e =>
             {
@@ -154,8 +177,9 @@ namespace cems_api.Data
                 });
 
                 e.HasKey(eq => eq.EquipmentId);
+                e.Property(eq => eq.Location).HasMaxLength(150);
                 e.Property(eq => eq.AssetCode).IsRequired().HasMaxLength(40);
-                e.Property(eq => eq.PropertyNumber).HasMaxLength(60);
+                e.Property(eq => eq.StaffAssetTag).HasMaxLength(60);
                 e.Property(eq => eq.EquipmentName).IsRequired().HasMaxLength(120);
                 e.Property(eq => eq.Brand).HasMaxLength(80);
                 e.Property(eq => eq.Model).HasMaxLength(100);
@@ -165,8 +189,8 @@ namespace cems_api.Data
                 e.Property(eq => eq.AvailabilityStatus).IsRequired().HasMaxLength(40).HasDefaultValue("Available");
                 e.Property(eq => eq.ResidualValue).HasColumnType("decimal(12,2)");
                 e.Property(eq => eq.WarrantyCoverage).HasMaxLength(60);
-                e.Property(eq => eq.WarrantyStatus).HasMaxLength(40);
-                e.Property(eq => eq.IsRetired).IsRequired().HasDefaultValue(false);
+                e.Property(eq => eq.DeliveryReference).HasMaxLength(60);
+                e.Property(eq => eq.IsArchived).IsRequired().HasDefaultValue(false);
                 e.Property(eq => eq.CreatedAt).IsRequired();
 
                 e.HasIndex(eq => eq.AssetCode).IsUnique();
@@ -175,7 +199,8 @@ namespace cems_api.Data
                  .HasFilter("[SerialNumber] IS NOT NULL");
                 e.HasIndex(eq => eq.DepartmentId);
                 e.HasIndex(eq => eq.AvailabilityStatus);
-                e.HasIndex(eq => eq.IsRetired);
+                e.HasIndex(eq => eq.IsArchived);
+                e.HasIndex(eq => eq.DeliveryReference);
 
                 e.HasOne(eq => eq.Department)
                  .WithMany()
@@ -186,53 +211,10 @@ namespace cems_api.Data
                  .WithMany()
                  .HasForeignKey(eq => eq.CategoryId)
                  .OnDelete(DeleteBehavior.Restrict);
-
-                e.HasOne(eq => eq.Location)
-                 .WithMany()
-                 .HasForeignKey(eq => eq.LocationId)
-                 .OnDelete(DeleteBehavior.Restrict);
             });
 
             // ════════════════════════════════════════════════════
-            // 7. EQUIPMENT TRANSFER
-            // ════════════════════════════════════════════════════
-            modelBuilder.Entity<EquipmentTransfer>(e =>
-            {
-                e.ToTable("EquipmentTransfer", t => t.HasCheckConstraint(
-                    "CK_EquipmentTransfer_DifferentDept",
-                    "[FromDepartmentId] <> [ToDepartmentId]"));
-
-                e.HasKey(t => t.TransferId);
-                e.Property(t => t.Reason).HasMaxLength(500);
-                e.Property(t => t.TransferredAt).IsRequired();
-
-                e.HasIndex(t => t.EquipmentId);
-                e.HasIndex(t => t.TransferredAt);
-
-                e.HasOne(t => t.Equipment)
-                 .WithMany()
-                 .HasForeignKey(t => t.EquipmentId)
-                 .OnDelete(DeleteBehavior.Restrict);
-
-                e.HasOne(t => t.FromDepartment)
-                 .WithMany()
-                 .HasForeignKey(t => t.FromDepartmentId)
-                 .OnDelete(DeleteBehavior.Restrict);
-
-                // NoAction to avoid multiple cascade paths from Department
-                e.HasOne(t => t.ToDepartment)
-                 .WithMany()
-                 .HasForeignKey(t => t.ToDepartmentId)
-                 .OnDelete(DeleteBehavior.NoAction);
-
-                e.HasOne(t => t.AuthorizedBy)
-                 .WithMany()
-                 .HasForeignKey(t => t.AuthorizedByUserId)
-                 .OnDelete(DeleteBehavior.SetNull);
-            });
-
-            // ════════════════════════════════════════════════════
-            // 8. EQUIPMENT STATUS HISTORY
+            // 6. EQUIPMENT STATUS HISTORY
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<EquipmentStatusHistory>(e =>
             {
@@ -242,7 +224,6 @@ namespace cems_api.Data
                 e.Property(s => s.PreviousStatus).HasMaxLength(40);
                 e.Property(s => s.PreviousCondition).HasMaxLength(40);
                 e.Property(s => s.NewCondition).HasMaxLength(40);
-                e.Property(s => s.ChangeNotes).HasMaxLength(500);
                 e.Property(s => s.ChangedAt).IsRequired();
 
                 e.HasIndex(s => s.EquipmentId);
@@ -260,7 +241,32 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
-            // 9. MAINTENANCE REQUEST
+            // 7. EQUIPMENT ACTIVITY LOG
+            // ════════════════════════════════════════════════════
+            modelBuilder.Entity<EquipmentActivityLog>(e =>
+            {
+                e.ToTable("EquipmentActivityLog");
+                e.HasKey(a => a.ActivityId);
+                e.Property(a => a.ActivityType).IsRequired().HasMaxLength(30);
+                e.Property(a => a.ActivityDescription).IsRequired();
+                e.Property(a => a.ActivityAt).IsRequired();
+
+                e.HasIndex(a => a.EquipmentId);
+                e.HasIndex(a => a.ActivityAt);
+
+                e.HasOne<Equipment>()
+                 .WithMany()
+                 .HasForeignKey(a => a.EquipmentId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne<Users>()
+                 .WithMany()
+                 .HasForeignKey(a => a.PerformedByUserId)
+                 .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            // ════════════════════════════════════════════════════
+            // 8. MAINTENANCE REQUEST
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<MaintenanceRequest>(e =>
             {
@@ -271,22 +277,25 @@ namespace cems_api.Data
                     t.HasCheckConstraint("CK_MaintenanceRequest_Severity",
                         "[Severity] IN ('Low','Medium','High','Critical')");
                     t.HasCheckConstraint("CK_MaintenanceRequest_RequestStatus",
-                        "[RequestStatus] IN ('Unassigned','Assigned','In Progress','Completed','Unserviceable','Cancelled')");
+                        "[RequestStatus] IN ('Unassigned','Assigned','In Progress','For Review','Completed','Unserviceable','Cancelled')");
                 });
 
                 e.HasKey(r => r.RequestId);
+                e.Property(r => r.RequestCode).IsRequired().HasMaxLength(30);
                 e.Property(r => r.IssueCategory).IsRequired().HasMaxLength(60);
                 e.Property(r => r.Severity).IsRequired().HasMaxLength(20);
                 e.Property(r => r.Description).IsRequired();
+                e.Property(r => r.AttachmentUrl).HasMaxLength(500);
                 e.Property(r => r.RequestStatus).IsRequired().HasMaxLength(30).HasDefaultValue("Unassigned");
                 e.Property(r => r.SubmittedAt).IsRequired();
                 e.Property(r => r.AdminNotes).HasMaxLength(500);
 
+                e.HasIndex(r => r.RequestCode).IsUnique();
                 e.HasIndex(r => r.EquipmentId);
                 e.HasIndex(r => r.RequestStatus);
                 e.HasIndex(r => r.SubmittedAt);
 
-                e.HasOne<Equipment>()
+                e.HasOne(r => r.Equipment)
                  .WithMany()
                  .HasForeignKey(r => r.EquipmentId)
                  .OnDelete(DeleteBehavior.Restrict);
@@ -298,7 +307,7 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
-            // 10. MAINTENANCE ASSIGNMENT
+            // 9. MAINTENANCE ASSIGNMENT
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<MaintenanceAssignment>(e =>
             {
@@ -308,10 +317,10 @@ namespace cems_api.Data
 
                 e.HasKey(a => a.AssignmentId);
                 e.Property(a => a.AssignedAt).IsRequired();
-                e.Property(a => a.AssignmentStatus).IsRequired().HasMaxLength(20).HasDefaultValue("Active");
+                e.Property(a => a.AssignmentStatus).IsRequired().HasMaxLength(30).HasDefaultValue("Active");
                 e.Property(a => a.Notes).HasMaxLength(500);
 
-                // Partial unique index: at most one Active assignment per request
+                // At most one Active assignment per request
                 e.HasIndex(a => a.RequestId)
                  .IsUnique()
                  .HasFilter("[AssignmentStatus] = 'Active'");
@@ -326,7 +335,7 @@ namespace cems_api.Data
                  .HasForeignKey(a => a.StaffUserId)
                  .OnDelete(DeleteBehavior.Restrict);
 
-                // NoAction to prevent multiple cascade paths from the User table
+                // NoAction to prevent multiple cascade paths from the Users table
                 e.HasOne<Users>()
                  .WithMany()
                  .HasForeignKey(a => a.AssignedByUserId)
@@ -334,32 +343,67 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
-            // 11. MAINTENANCE LOG
+            // 10. MAINTENANCE LOG
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<MaintenanceLog>(e =>
             {
                 e.ToTable("MaintenanceLog", t => t.HasCheckConstraint(
-                    "CK_MaintenanceLog_Outcome",
-                    "[Outcome] IN ('In Progress','Completed','Unserviceable')"));
+                    "CK_MaintenanceLog_Status",
+                    "[MaintenanceStatus] IN ('In Progress','Completed','Unserviceable')"));
 
                 e.HasKey(l => l.MaintenanceLogId);
-                e.Property(l => l.ActionPerformed).IsRequired().HasMaxLength(255);
-                e.Property(l => l.RepairCost).HasColumnType("decimal(10,2)");
-                e.Property(l => l.Outcome).IsRequired().HasMaxLength(20).HasDefaultValue("In Progress");
+                e.Property(l => l.ActionPerformed).IsRequired().HasMaxLength(150);
+                e.Property(l => l.RepairCost).HasColumnType("decimal(12,2)");
+                e.Property(l => l.MaintenanceStatus).IsRequired().HasMaxLength(30).HasDefaultValue("In Progress");
+                e.Property(l => l.EvidenceUrl).HasMaxLength(500);
+
+                e.HasIndex(l => l.RequestId);
+                e.HasIndex(l => l.EquipmentId);
 
                 e.HasOne<MaintenanceRequest>()
                  .WithMany()
                  .HasForeignKey(l => l.RequestId)
                  .OnDelete(DeleteBehavior.Cascade);
 
+                e.HasOne<Equipment>()
+                 .WithMany()
+                 .HasForeignKey(l => l.EquipmentId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
                 e.HasOne<Users>()
                  .WithMany()
-                 .HasForeignKey(l => l.TechnicianId)
+                 .HasForeignKey(l => l.TechnicianUserId)
                  .OnDelete(DeleteBehavior.Restrict);
             });
 
             // ════════════════════════════════════════════════════
-            // 12. INSPECTION
+            // 10b. MAINTENANCE REQUEST HISTORY (status timeline)
+            // ════════════════════════════════════════════════════
+            modelBuilder.Entity<MaintenanceRequestHistory>(e =>
+            {
+                e.ToTable("MaintenanceRequestHistory");
+                e.HasKey(h => h.HistoryId);
+                e.Property(h => h.FromStatus).HasMaxLength(30);
+                e.Property(h => h.ToStatus).IsRequired().HasMaxLength(30);
+                e.Property(h => h.Note).HasMaxLength(500);
+                e.Property(h => h.ChangedAt).IsRequired();
+
+                e.HasIndex(h => h.RequestId);
+
+                // NoAction on both: rows are never deleted, and SQL Server rejects multiple cascade paths.
+                e.HasOne<MaintenanceRequest>()
+                 .WithMany()
+                 .HasForeignKey(h => h.RequestId)
+                 .OnDelete(DeleteBehavior.NoAction);
+
+                e.HasOne<Users>()
+                 .WithMany()
+                 .HasForeignKey(h => h.ChangedByUserId)
+                 .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            // ════════════════════════════════════════════════════
+            // 11. INSPECTION
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<Inspection>(e =>
             {
@@ -367,13 +411,14 @@ namespace cems_api.Data
                 {
                     t.HasCheckConstraint("CK_Inspection_InspectionType",
                         "[InspectionType] IN ('Routine','Quarterly','Annual','Post-Repair','Pre-Retirement')");
-                    t.HasCheckConstraint("CK_Inspection_OverallOutcome",
-                        "[OverallOutcome] IS NULL OR [OverallOutcome] IN ('Passed','Failed','Conditional','Pending')");
+                    t.HasCheckConstraint("CK_Inspection_Outcome",
+                        "[Outcome] IS NULL OR [Outcome] IN ('Passed','Failed','Conditional','Pending')");
                 });
 
                 e.HasKey(i => i.InspectionId);
                 e.Property(i => i.InspectionType).IsRequired().HasMaxLength(50);
-                e.Property(i => i.OverallOutcome).HasMaxLength(40);
+                e.Property(i => i.Outcome).HasMaxLength(40);
+                e.Property(i => i.PhotoUrl).HasMaxLength(500);
                 e.Property(i => i.CreatedAt).IsRequired();
 
                 e.HasIndex(i => i.EquipmentId);
@@ -391,116 +436,7 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
-            // 13. INSPECTION CHECKLIST TEMPLATE
-            // ════════════════════════════════════════════════════
-            modelBuilder.Entity<InspectionChecklistTemplate>(e =>
-            {
-                e.ToTable("InspectionChecklistTemplate");
-                e.HasKey(t => t.TemplateItemId);
-                e.Property(t => t.ItemLabel).IsRequired().HasMaxLength(150);
-                e.Property(t => t.Description).HasMaxLength(255);
-                e.Property(t => t.IsActive).IsRequired().HasDefaultValue(true);
-
-                // Four filtered unique indexes to prevent duplicate labels at the same priority level.
-                e.HasIndex(t => new { t.DepartmentId, t.CategoryId, t.ItemLabel })
-                 .IsUnique()
-                 .HasFilter("[DepartmentId] IS NOT NULL AND [CategoryId] IS NOT NULL");
-
-                e.HasIndex(t => new { t.DepartmentId, t.ItemLabel })
-                 .IsUnique()
-                 .HasFilter("[DepartmentId] IS NOT NULL AND [CategoryId] IS NULL");
-
-                e.HasIndex(t => new { t.CategoryId, t.ItemLabel })
-                 .IsUnique()
-                 .HasFilter("[DepartmentId] IS NULL AND [CategoryId] IS NOT NULL");
-
-                e.HasIndex(t => t.ItemLabel)
-                 .IsUnique()
-                 .HasFilter("[DepartmentId] IS NULL AND [CategoryId] IS NULL");
-
-                e.HasOne(t => t.Category)
-                 .WithMany()
-                 .HasForeignKey(t => t.CategoryId)
-                 .OnDelete(DeleteBehavior.SetNull);
-
-                e.HasOne(t => t.Department)
-                 .WithMany()
-                 .HasForeignKey(t => t.DepartmentId)
-                 .OnDelete(DeleteBehavior.SetNull);
-            });
-
-            // ════════════════════════════════════════════════════
-            // 14. INSPECTION CHECKLIST ITEM
-            // ════════════════════════════════════════════════════
-            modelBuilder.Entity<InspectionChecklistItem>(e =>
-            {
-                e.ToTable("InspectionChecklistItem", t => t.HasCheckConstraint(
-                    "CK_InspectionChecklistItem_Result",
-                    "[Result] IN ('Pass','Fail','N/A')"));
-
-                e.HasKey(i => i.ChecklistItemId);
-                e.Property(i => i.ItemLabel).IsRequired().HasMaxLength(150);
-                e.Property(i => i.Result).IsRequired().HasMaxLength(20);
-                e.Property(i => i.Notes).HasMaxLength(255);
-
-                e.HasOne<Inspection>()
-                 .WithMany()
-                 .HasForeignKey(i => i.InspectionId)
-                 .OnDelete(DeleteBehavior.Cascade);
-
-                e.HasOne<InspectionChecklistTemplate>()
-                 .WithMany()
-                 .HasForeignKey(i => i.TemplateItemId)
-                 .OnDelete(DeleteBehavior.SetNull);
-            });
-
-            // ════════════════════════════════════════════════════
-            // 15. MEDIA ATTACHMENT
-            // ════════════════════════════════════════════════════
-            modelBuilder.Entity<MediaAttachment>(e =>
-            {
-                e.ToTable("MediaAttachment", t => t.HasCheckConstraint(
-                    "CK_MediaAttachment_SingleParent",
-                    "(CASE WHEN [RequestId]        IS NOT NULL THEN 1 ELSE 0 END + " +
-                    " CASE WHEN [MaintenanceLogId] IS NOT NULL THEN 1 ELSE 0 END + " +
-                    " CASE WHEN [InspectionId]     IS NOT NULL THEN 1 ELSE 0 END) = 1"));
-
-                e.HasKey(a => a.AttachmentId);
-                e.Property(a => a.FileName).IsRequired().HasMaxLength(260);
-                e.Property(a => a.StoragePath).IsRequired().HasMaxLength(500);
-                e.Property(a => a.FileType).HasMaxLength(50);
-                e.Property(a => a.UploadedAt).IsRequired();
-
-                e.HasIndex(a => a.RequestId);
-                e.HasIndex(a => a.MaintenanceLogId);
-                e.HasIndex(a => a.InspectionId);
-                e.HasIndex(a => a.UploadedAt);
-
-                e.HasOne(a => a.Request)
-                 .WithMany()
-                 .HasForeignKey(a => a.RequestId)
-                 .OnDelete(DeleteBehavior.Cascade);
-
-                // NoAction: MaintenanceLog already cascades from MaintenanceRequest,
-                // adding another Cascade here would create a multiple-cascade-path error.
-                e.HasOne(a => a.MaintenanceLog)
-                 .WithMany()
-                 .HasForeignKey(a => a.MaintenanceLogId)
-                 .OnDelete(DeleteBehavior.NoAction);
-
-                e.HasOne(a => a.Inspection)
-                 .WithMany()
-                 .HasForeignKey(a => a.InspectionId)
-                 .OnDelete(DeleteBehavior.Cascade);
-
-                e.HasOne(a => a.UploadedBy)
-                 .WithMany()
-                 .HasForeignKey(a => a.UploadedByUserId)
-                 .OnDelete(DeleteBehavior.SetNull);
-            });
-
-            // ════════════════════════════════════════════════════
-            // 16. EQUIPMENT SCHEDULE
+            // 12. EQUIPMENT SCHEDULE
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<EquipmentSchedule>(e =>
             {
@@ -510,9 +446,12 @@ namespace cems_api.Data
                         "[ScheduleType] IN ('Equipment session','Maintenance','Inspection','Appointment')");
                     t.HasCheckConstraint("CK_EquipmentSchedule_Status",
                         "[ScheduleStatus] IN ('Scheduled','Confirmed','Approved','Cancelled')");
+                    t.HasCheckConstraint("CK_EquipmentSchedule_TimeRange",
+                        "[EndTime] > [StartTime]");
                 });
 
                 e.HasKey(s => s.ScheduleId);
+                e.Property(s => s.Location).HasMaxLength(150);
                 e.Property(s => s.Title).IsRequired().HasMaxLength(150);
                 e.Property(s => s.ScheduleType).IsRequired().HasMaxLength(40);
                 e.Property(s => s.ScheduleDate).IsRequired();
@@ -520,6 +459,7 @@ namespace cems_api.Data
                 e.Property(s => s.EndTime).IsRequired();
                 e.Property(s => s.ScheduleStatus).IsRequired().HasMaxLength(30).HasDefaultValue("Scheduled");
                 e.Property(s => s.CancellationReason).HasMaxLength(255);
+                e.Property(s => s.IsArchived).IsRequired().HasDefaultValue(false);
                 e.Property(s => s.CreatedAt).IsRequired();
 
                 e.HasIndex(s => s.EquipmentId);
@@ -530,25 +470,31 @@ namespace cems_api.Data
                  .HasForeignKey(s => s.EquipmentId)
                  .OnDelete(DeleteBehavior.Restrict);
 
-                e.HasOne<CampusLocation>()
+                e.HasOne<Users>()
                  .WithMany()
-                 .HasForeignKey(s => s.LocationId)
+                 .HasForeignKey(s => s.StaffUserId)
                  .OnDelete(DeleteBehavior.Restrict);
+
+                // NoAction: several FKs from this table to Users; SQL Server allows only one cascade path.
+                e.HasOne<Users>()
+                 .WithMany()
+                 .HasForeignKey(s => s.CreatedByUserId)
+                 .OnDelete(DeleteBehavior.NoAction);
 
                 e.HasOne<Users>()
                  .WithMany()
-                 .HasForeignKey(s => s.CoordinatorUserId)
-                 .OnDelete(DeleteBehavior.Restrict);
+                 .HasForeignKey(s => s.CancelledByUserId)
+                 .OnDelete(DeleteBehavior.NoAction);
             });
 
             // ════════════════════════════════════════════════════
-            // 17. NOTIFICATION
+            // 13. NOTIFICATION
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<Notification>(e =>
             {
                 e.ToTable("Notification", t => t.HasCheckConstraint(
                     "CK_Notification_Type",
-                    "[NotificationType] IN ('Maintenance','Warranty','Audit','Inspection','System')"));
+                    "[NotificationType] IN ('Maintenance','Warranty','Audit','Inspection','Schedule','System')"));
 
                 e.HasKey(n => n.NotificationId);
                 e.Property(n => n.NotificationType).IsRequired().HasMaxLength(50);
@@ -582,33 +528,7 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
-            // 18. AUDIT LOG
-            // ════════════════════════════════════════════════════
-            modelBuilder.Entity<AuditLog>(e =>
-            {
-                e.ToTable("AuditLog", t => t.HasCheckConstraint(
-                    "CK_AuditLog_ActionType",
-                    "[ActionType] IN ('Create','Update','Delete','Login','Logout','Assign','StatusChange','Transfer','Export')"));
-
-                e.HasKey(a => a.AuditLogId);
-                e.Property(a => a.EntityType).IsRequired().HasMaxLength(50);
-                e.Property(a => a.ActionType).IsRequired().HasMaxLength(30);
-                e.Property(a => a.Description).IsRequired().HasMaxLength(500);
-                e.Property(a => a.IpAddress).HasMaxLength(45);
-                e.Property(a => a.PerformedAt).IsRequired();
-
-                e.HasIndex(a => a.PerformedAt);
-                e.HasIndex(a => new { a.EntityType, a.EntityId });
-                e.HasIndex(a => a.PerformedByUserId);
-
-                e.HasOne<Users>()
-                 .WithMany()
-                 .HasForeignKey(a => a.PerformedByUserId)
-                 .OnDelete(DeleteBehavior.SetNull);
-            });
-
-            // ════════════════════════════════════════════════════
-            // 19. DEPRECIATION RECORD
+            // 14. DEPRECIATION RECORD
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<DepreciationRecord>(e =>
             {
@@ -633,7 +553,7 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
-            // 20. RETIREMENT ASSESSMENT
+            // 15. RETIREMENT ASSESSMENT
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<RetirementAssessment>(e =>
             {
@@ -642,13 +562,16 @@ namespace cems_api.Data
                     "[DecisionStatus] IS NULL OR [DecisionStatus] IN ('Pending','Review','Approve Retirement','Keep')"));
 
                 e.HasKey(r => r.AssessmentId);
-                e.Property(r => r.ReportingPeriod).IsRequired().HasMaxLength(30);
+                e.Property(r => r.ReportingPeriod).IsRequired().HasMaxLength(40);
                 e.Property(r => r.PurchaseCost).IsRequired().HasColumnType("decimal(12,2)");
                 e.Property(r => r.CumulativeRepairCost).IsRequired().HasColumnType("decimal(12,2)");
-                e.Property(r => r.RepairRatio).IsRequired().HasColumnType("decimal(5,4)");
-                e.Property(r => r.Recommendation).HasMaxLength(100);
+                // Fraction: 0.5444 = 54.44%. (6,4) allows ratios up to 99.9999.
+                e.Property(r => r.RepairRatio).IsRequired().HasColumnType("decimal(6,4)");
+                e.Property(r => r.Recommendation).HasMaxLength(60);
                 e.Property(r => r.DecisionStatus).HasMaxLength(30);
                 e.Property(r => r.AssessedAt).IsRequired();
+
+                e.HasIndex(r => r.EquipmentId);
 
                 e.HasOne<Equipment>()
                  .WithMany()
@@ -662,6 +585,7 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
+<<<<<<< HEAD
             // 21. SYSTEM SETTING
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<SystemSetting>(e =>
@@ -698,6 +622,8 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
+=======
+>>>>>>> 850e62d173f7d8fbba5bd15ae5df9ed933ee6069
             // SEED DATA
             // ════════════════════════════════════════════════════
 
@@ -716,11 +642,14 @@ namespace cems_api.Data
                 new Department { DepartmentId = 4, Code = "CHMT", Name = "College of Hospitality Management and Tourism",  IsActive = true, CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) }
             );
 
-            // System settings — three defaults
-            modelBuilder.Entity<SystemSetting>().HasData(
-                new SystemSetting { SettingId = 1, SettingKey = "OrganizationName",        SettingValue = "CEMS Campus", Description = "Display name shown in page headers." },
-                new SystemSetting { SettingId = 2, SettingKey = "SystemEmail",             SettingValue = "admin@cems.edu", Description = "Contact email for system notifications." },
-                new SystemSetting { SettingId = 3, SettingKey = "MaintenanceReminderDays", SettingValue = "7",           Description = "Days before a schedule to trigger a reminder notification." }
+            // Equipment categories — equipment cannot be registered without one
+            modelBuilder.Entity<EquipmentCategory>().HasData(
+                new EquipmentCategory { CategoryId = 1, CategoryName = "Computer Equipment",     Description = "Desktops, laptops, and monitors." },
+                new EquipmentCategory { CategoryId = 2, CategoryName = "Computer Accessories",   Description = "Keyboards, mice, and other peripherals." },
+                new EquipmentCategory { CategoryId = 3, CategoryName = "Networking Equipment",   Description = "Routers, switches, and network tools." },
+                new EquipmentCategory { CategoryId = 4, CategoryName = "Presentation Equipment", Description = "Projectors, screens, and speakers." },
+                new EquipmentCategory { CategoryId = 5, CategoryName = "Printing Equipment",     Description = "Printers and scanners." },
+                new EquipmentCategory { CategoryId = 6, CategoryName = "Storage Device",         Description = "External drives and flash drives." }
             );
         }
     }
