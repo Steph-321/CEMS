@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import seal from '../../assets/campus-seal.png'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import StaffReportCard from './StaffReportCard.jsx'
 import { useStaffData } from './useStaffData.js'
 import { getCurrentUser } from '../auth/localAuth.js'
-import { normalizeStatus, STATUS_CONFIG } from './staffStatusConfig.js'
 import { dateKey, formatDate, isInspectionSchedule } from './scheduler/scheduleDateUtils.js'
 import {
   calendarCreateRequestStorageKey,
@@ -41,10 +41,12 @@ function Dashboard({ setPath }) {
   const today = new Date()
   const todayLabel = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(today)
   const todayDateTime = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  const needsAction = tickets.filter((ticket) => STATUS_CONFIG[normalizeStatus(ticket.status)]?.needsAction)
-  const recentReports = [...tickets]
-    .filter((ticket) => !STATUS_CONFIG[normalizeStatus(ticket.status)]?.needsAction)
-    .sort((first, second) => new Date(second.date) - new Date(first.date))
+  const needsAction = tickets.filter((ticket) => ticket.actionable)
+  const notUsable = assets.filter((asset) => asset.status === 'Out of Service').length
+  const recentReports = tickets
+    .filter((ticket) => !ticket.actionable)
+    .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))
+    .slice(0, 5)
 
   const navigate = (path) => {
     window.history.pushState({}, '', path)
@@ -174,33 +176,54 @@ function Dashboard({ setPath }) {
 
   return (
     <StaffLayout setPath={setPath} activePath="dashboard">
-      <section className="staff-welcome-card">
-        <span className="staff-eyebrow">YOUR STAFF WORKSPACE</span>
-        <h1>Good day{firstName ? `, ${firstName}` : ''}</h1>
-        <p>Keep track of campus equipment and stay up to date.</p>
-        <div className="staff-welcome-today">
-          <span className="staff-welcome-date-icon"><StaffIcon name="calendar" /></span>
-          <span><small>TODAY</small><time dateTime={todayDateTime}>{todayLabel}</time></span>
+      <section className="staff-welcome-card" aria-labelledby="staff-welcome-title">
+        <img className="staff-welcome-seal" src={seal} alt="" aria-hidden="true" />
+        <p className="staff-welcome-date"><time dateTime={todayDateTime}>{todayLabel}</time></p>
+        <h1 id="staff-welcome-title">Good day{firstName ? `, ${firstName}` : ''}</h1>
+        <div className="staff-welcome-stats">
+          <button type="button" className={needsAction.length ? 'attention' : ''} onClick={() => navigate('/staff/notifications')}>
+            <strong>{needsAction.length}</strong><span>{needsAction.length === 1 ? 'repair' : 'repairs'} assigned to you</span>
+          </button>
+          <button type="button" className={overdueInspections.length ? 'attention' : ''} onClick={() => navigate('/staff/calendar')}>
+            <strong>{overdueInspections.length}</strong><span>overdue {overdueInspections.length === 1 ? 'inspection' : 'inspections'}</span>
+          </button>
+          <button type="button" className={notUsable ? 'attention' : ''} onClick={() => openInventoryHealth('Out of Service')}>
+            <strong>{notUsable}</strong><span>{notUsable === 1 ? 'item' : 'items'} not usable</span>
+          </button>
         </div>
-        <span className="staff-welcome-orb" aria-hidden="true" />
+        <button type="button" className="staff-welcome-scan" onClick={() => navigate('/staff/scan')}>
+          <StaffIcon name="scan" /> Scan equipment
+        </button>
       </section>
 
-      <section className="staff-report-metrics" aria-label="Report overview">
-        <article className="staff-report-metric">
-          <span className="staff-report-metric-icon"><StaffIcon name="inventory" /></span>
-          <span><small>Total reports</small><strong>{tickets.length}</strong></span>
-          <span className="staff-report-metric-accent" aria-hidden="true">↗</span>
-        </article>
-        <article className="staff-report-metric attention">
-          <span className="staff-report-metric-icon"><StaffIcon name="bell" /></span>
-          <span><small>Needs follow-up</small><strong>{needsAction.length}</strong></span>
-          <span className="staff-report-metric-accent" aria-hidden="true">!</span>
-        </article>
+      <section className="staff-notice-section">
+        <div className="staff-notice-heading">
+          <h2>Assigned to you</h2>
+          <span className="staff-notice-count">{needsAction.length}</span>
+        </div>
+        {needsAction.length ? (
+          <div className="staff-report-list">
+            {needsAction.map((ticket) => (
+              <StaffReportCard
+                key={ticket.id}
+                ticket={ticket}
+                onView={viewReport}
+                needsAction
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="staff-notice-empty">
+            <span className="staff-empty-icon"><StaffIcon name="bell" /></span>
+            <strong>Nothing assigned to you</strong>
+            <p>Repairs your administrator assigns to you appear here first.</p>
+          </div>
+        )}
       </section>
 
       <section className="staff-notice-section staff-schedule-dashboard-section">
         <div className="staff-notice-heading">
-          <div><span className="staff-eyebrow">LAB INSPECTIONS</span><h2>Inspection schedule</h2></div>
+          <h2>Inspections</h2>
           <span className={`staff-notice-count${overdueInspections.length ? ' overdue' : ''}`}>
             {overdueInspections.length ? `${overdueInspections.length} overdue` : 'On track'}
           </span>
@@ -240,8 +263,8 @@ function Dashboard({ setPath }) {
 
       <section className="staff-dashboard-health" aria-labelledby="staff-dashboard-health-title">
         <div className="staff-dashboard-widget-heading">
-          <div><span className="staff-eyebrow">LIVE INVENTORY</span><h2 id="staff-dashboard-health-title">Equipment health</h2></div>
-          <span>{inventoryLocationCount} labs / locations</span>
+          <h2 id="staff-dashboard-health-title">Equipment health</h2>
+          <span>{assets.length} {assets.length === 1 ? 'item' : 'items'} · {inventoryLocationCount} {inventoryLocationCount === 1 ? 'location' : 'locations'}</span>
         </div>
         <div className="staff-health-bar" role="img" aria-label={healthBreakdown.map(({ label, count }) => `${count} ${label}`).join(', ')}>
           {healthBreakdown.map(({ label, count, color }) => (
@@ -261,7 +284,7 @@ function Dashboard({ setPath }) {
 
       <section className="staff-dashboard-activity" aria-labelledby="staff-dashboard-activity-title">
         <div className="staff-dashboard-widget-heading">
-          <div><span className="staff-eyebrow">LATEST CHANGES</span><h2 id="staff-dashboard-activity-title">Recent activity</h2></div>
+          <h2 id="staff-dashboard-activity-title">Recent activity</h2>
           <span>{activityItems.length} recent</span>
         </div>
         {activityItems.length ? (
@@ -289,35 +312,11 @@ function Dashboard({ setPath }) {
         )}
       </section>
 
-      <section className="staff-notice-section">
-        <div className="staff-notice-heading">
-          <div><span className="staff-eyebrow">FOLLOW-UP</span><h2>Needs action</h2></div>
-          <span className="staff-notice-count">{needsAction.length}</span>
-        </div>
-        {needsAction.length ? (
-          <div className="staff-report-list">
-            {needsAction.map((ticket) => (
-              <StaffReportCard
-                key={ticket.id}
-                ticket={ticket}
-                onView={viewReport}
-                needsAction
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="staff-notice-empty">
-            <span className="staff-empty-icon"><StaffIcon name="bell" /></span>
-            <strong>No reports need action</strong>
-            <p>Items requiring follow-up will appear here.</p>
-          </div>
-        )}
-      </section>
 
       <section className="staff-notice-section staff-recent-section">
         <div className="staff-notice-heading">
-          <div><span className="staff-eyebrow">SAMPLE MAINTENANCE</span><h2>Recent reports</h2></div>
-          <span className="staff-notice-total">{recentReports.length} reports</span>
+          <h2>Recent requests</h2>
+          <button type="button" className="staff-notice-link" onClick={() => navigate('/staff/notifications')}>All tasks</button>
         </div>
         {recentReports.length ? (
           <div className="staff-report-list">
@@ -332,8 +331,8 @@ function Dashboard({ setPath }) {
         ) : (
           <div className="staff-notice-empty">
             <span className="staff-empty-icon"><StaffIcon name="inventory" /></span>
-            <strong>No other reports yet</strong>
-            <p>Reports needing follow-up are shown above.</p>
+            <strong>No other requests yet</strong>
+            <p>Problems you report appear here.</p>
           </div>
         )}
       </section>

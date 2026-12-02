@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using cems_api.Constants;
 using cems_api.Data;
+using cems_api.Models;
 
 namespace cems_api.Controllers
 {
@@ -37,6 +38,32 @@ namespace cems_api.Controllers
                 .Where(u => u.UserId == userId && u.AccountStatus == "Active")
                 .Select(u => new Caller(u.UserId, u.Role!.RoleName, u.DepartmentId))
                 .FirstOrDefaultAsync();
+        }
+
+        /// <summary>Changes equipment availability/condition and records it in the equipment's history.</summary>
+        protected void SetEquipmentStatus(Equipment equipment, string status, string? condition, Caller caller, string note)
+        {
+            if (equipment.AvailabilityStatus == status && (condition is null || equipment.Condition == condition)) return;
+            Db.EquipmentStatusHistories.Add(new EquipmentStatusHistory
+            {
+                EquipmentId = equipment.EquipmentId,
+                ChangedByUserId = caller.UserId,
+                PreviousStatus = equipment.AvailabilityStatus,
+                NewStatus = status,
+                PreviousCondition = equipment.Condition,
+                NewCondition = condition ?? equipment.Condition,
+                ChangeNotes = note,
+            });
+            Db.EquipmentActivityLogs.Add(new EquipmentActivityLog
+            {
+                EquipmentId = equipment.EquipmentId,
+                PerformedByUserId = caller.UserId,
+                ActivityType = "Status Change",
+                ActivityDescription = $"{equipment.AssetCode}: {equipment.AvailabilityStatus} → {status}. {note}",
+            });
+            equipment.AvailabilityStatus = status;
+            if (condition is not null) equipment.Condition = condition;
+            equipment.UpdatedAt = DateTime.UtcNow;
         }
 
         /// <summary>Error response in the same { message } shape AuthController already uses.</summary>

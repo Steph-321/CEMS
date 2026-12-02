@@ -28,7 +28,7 @@ function Profile({ setPath }) {
   const [passwordVisible, setPasswordVisible] = useState({})
   const [savingPassword, setSavingPassword] = useState(false)
   const name = currentUser?.name || 'Staff Member'
-  const email = currentUser?.email || 'staff@ctu.edu.ph'
+  const email = currentUser?.email || 'No email on file'
   const initials = name.split(/\s+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
 
   const navigate = (path) => {
@@ -157,7 +157,7 @@ function Profile({ setPath }) {
       {page === 'profile' && (
         <div className="staff-profile-page">
           <div className="staff-view-heading">
-            <div><span className="staff-eyebrow">YOUR ACCOUNT</span><h1>Profile</h1></div>
+            <div><h1>Profile</h1></div>
           </div>
 
           <section className="staff-profile-account-card">
@@ -204,7 +204,7 @@ function Profile({ setPath }) {
 
           <section className="staff-profile-info-card">
             <span className="staff-profile-section-label">About CEMS</span>
-            <p>Version 2.4.0 (2026 Build)</p>
+            <p>Campus Equipment Management System</p>
           </section>
 
           <section className="staff-profile-links" aria-label="Policies and account actions">

@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-02T15:42:32.454Z",
+        "reason": "Claude: printLabels.js renders printed QR asset labels in a print window; a universally installed system font keeps labels legible on any printer, so Arial is intentional there"
+      }
+    ]
+  }
+}

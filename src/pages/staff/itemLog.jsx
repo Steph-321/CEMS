@@ -1,147 +1,69 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import { useStaffData } from './useStaffData.js'
-import { downloadPdf } from '../../utils/pdfExport.js'
+import { apiFetch } from '../../api/client.js'
+import { getCurrentUser } from '../auth/localAuth.js'
+import { downloadReportPdf } from '../../utils/reportPdf.js'
+import { STATUS_CONFIG } from './staffStatusConfig.js'
 
 const tabs = [
-  { id: 'usage', label: 'Usage' },
-  { id: 'maintenance', label: 'Maintenance' },
-  { id: 'repairs', label: 'Repairs' },
-  { id: 'transfers', label: 'Transfers' },
+  { id: 'history', label: 'History' },
+  { id: 'repairs', label: 'Repair requests' },
 ]
 
-function ItemLog({ setPath, assetId }) {
-  const [activeTab, setActiveTab] = useState('maintenance')
-  const { assets: equipmentList } = useStaffData()
+const when = (value) => (value ? new Date(value).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
+const peso = (value) => (value === '' || value == null ? 'Not recorded' : `₱${Number(value).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`)
 
-  const equipment = equipmentList.find((asset) => asset.id === assetId) || {
-    id: 'AC-301',
-    name: 'Air Conditioner',
-    category: 'Air Conditioner',
-    location: 'Room 301',
-    condition: 'Good',
-    status: 'Under Maintenance',
-    date: 'Nov 14, 2025',
-    model: 'Split Type',
-  }
+/** One item's real record: its activity history (GET /api/equipment/{id}/history) and its repair requests. */
+function ItemLog({ setPath, assetId }) {
+  const [activeTab, setActiveTab] = useState('history')
+  const { assets, tasks, loading } = useStaffData()
+  const equipment = assets.find((asset) => asset.id === assetId)
+  const repairs = tasks.filter((task) => task.assetId === assetId)
+  const [history, setHistory] = useState({ rows: [], error: '', loaded: false })
+
+  useEffect(() => {
+    if (!equipment?.equipmentId) return undefined
+    let cancelled = false
+    apiFetch(`/equipment/${equipment.equipmentId}/history`)
+      .then((rows) => { if (!cancelled) setHistory({ rows: rows || [], error: '', loaded: true }) })
+      .catch((error) => { if (!cancelled) setHistory({ rows: [], error: error.message, loaded: true }) })
+    return () => { cancelled = true }
+  }, [equipment?.equipmentId])
 
   const navigate = (path) => {
     window.history.pushState({}, '', path)
     setPath(path)
   }
 
-  const isMaintenance = activeTab === 'maintenance'
-  const tabCopy = {
-    usage: {
-      title: 'Usage log',
-      status: 'Available',
-      statusClass: 'available',
-      detail: 'No usage schedule is recorded.',
-      date: 'No booking was supplied.',
-    },
-    maintenance: {
-      title: 'Under Maintenance',
-      status: 'Under Maintenance',
-      statusClass: 'maintenance',
-      detail: 'Compressor inspection and basic filter cleaning.',
-      date: 'Mar 14, 2026',
-    },
-    repairs: {
-      title: 'Recent repairs',
-      status: 'Repair history',
-      statusClass: 'repair',
-      detail: 'Compressor coil cleaning and thermostat calibration.',
-      date: 'Mar 15, 2026',
-    },
-    transfers: {
-      title: 'Transfer log',
-      status: 'Transferred',
-      statusClass: 'transfer',
-      detail: 'Moved between storage and the assigned room.',
-      date: 'Feb 28, 2026',
-    },
+  if (!equipment) {
+    return (
+      <StaffLayout setPath={setPath} activePath="inventory">
+        <section className="staff-repair-not-found">
+          <h1>{loading ? 'Loading item…' : 'Item not found'}</h1>
+          {!loading && <p>No item with asset ID “{assetId}” is in your department's inventory.</p>}
+          <button type="button" onClick={() => navigate('/staff/inventory')}>Back to inventory</button>
+        </section>
+      </StaffLayout>
+    )
   }
-  const copy = tabCopy[activeTab]
 
-  const exportAllLogs = () => {
-    const sections = tabs.map((tab) => {
-      const log = tabCopy[tab.id]
-      const lines = [`Status: ${log.status}`, `Date: ${log.date}`, log.detail]
-      if (tab.id === 'maintenance') lines.push('Compressor noise assessment; cooling performance check; filter and drainage inspection.')
-      else lines.push(`No additional ${tab.label.toLowerCase()} details were supplied.`)
-      return { heading: tab.label, lines }
+  const exportLog = () => {
+    downloadReportPdf(`${equipment.id}-item-log.pdf`, {
+      title: 'Item Log',
+      subtitle: `${equipment.name}  |  ${equipment.id}`,
+      meta: [
+        ['Item', `${equipment.name} (${equipment.id})`],
+        ['Location', equipment.location],
+        ['Status', STATUS_CONFIG[equipment.status]?.label || equipment.status],
+        ['Generated', new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })],
+      ],
+      preparedBy: getCurrentUser()?.name || '',
+      tables: [
+        { title: 'History', headers: ['Date', 'Activity', 'Details', 'By'], rows: history.rows.map((row) => [when(row.activityAt), row.activityType, row.activityDescription, row.performedBy || 'System']), empty: 'No recorded activity.' },
+        { title: 'Repair requests', headers: ['Request', 'Issue', 'Severity', 'Status', 'Technician', 'Submitted'], rows: repairs.map((task) => [task.id, task.issue, task.severity, STATUS_CONFIG[task.status]?.label || task.status, task.technician, task.date]), empty: 'No repair requests.' },
+      ],
     })
-    downloadPdf(`${equipment.id}-item-log.pdf`, `CEMS Item Log - ${equipment.name}`, [
-      { heading: 'Equipment', lines: [
-        `Asset: ${equipment.name}`,
-        `Asset code: ${equipment.id}`,
-        `Location: ${equipment.location}`,
-        `Category: ${equipment.category}`,
-        `Condition: ${equipment.condition}`,
-        `Status: ${equipment.status}`,
-      ] },
-      ...sections,
-    ])
-    if (window.__legacyItemLogExport) {
-      const printWindow = window.open('', '_blank')
-      if (!printWindow) return
-
-      const escapeHtml = (value) => String(value ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;')
-    const logSections = tabs.map((tab) => {
-      const log = tabCopy[tab.id]
-      return `<section class="log-section">
-        <h2>${escapeHtml(tab.label)}</h2>
-        <div class="log-meta"><strong>${escapeHtml(log.status)}</strong><span>${escapeHtml(log.date)}</span></div>
-        <p>${escapeHtml(log.detail)}</p>
-        ${tab.id === 'maintenance' ? '<p>Compressed capacity inspection and filter cleaning.</p><ul><li>Compressor noise assessment</li><li>Cooling performance check</li><li>Filter and drainage inspection</li></ul><small>No notes or service cost were supplied in the report.</small>' : `<small>No additional ${escapeHtml(tab.label.toLowerCase())} details were supplied.</small>`}
-      </section>`
-    }).join('')
-
-    printWindow.document.open()
-    printWindow.document.write(`<!doctype html>
-      <html lang="en">
-        <head>
-          <meta charset="utf-8">
-          <title>CEMS Item Log ${escapeHtml(equipment.id)}</title>
-          <style>
-            @page { size: A4; margin: 16mm; }
-            body { color: #26364d; font: 11px Arial, sans-serif; }
-            h1 { margin: 0 0 5px; font-size: 20px; }
-            h2 { margin: 0 0 9px; font-size: 14px; }
-            p { margin: 7px 0; line-height: 1.5; }
-            .subtitle, small { color: #64748b; }
-            .item-summary { margin: 16px 0; border: 1px solid #dfe5ec; border-radius: 8px; padding: 12px; }
-            .item-summary p { margin: 4px 0; }
-            .log-section { margin: 12px 0; border: 1px solid #dfe5ec; border-radius: 8px; padding: 12px; break-inside: avoid; }
-            .log-meta { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #edf0f3; padding-bottom: 8px; }
-            .log-meta strong { color: #d93038; }
-            ul { margin: 6px 0; padding-left: 20px; }
-            @media screen { body { max-width: 760px; margin: 24px auto; } }
-          </style>
-        </head>
-        <body>
-          <h1>Item Log</h1>
-          <p class="subtitle">All log categories · Generated ${escapeHtml(new Date().toLocaleDateString())}</p>
-          <div class="item-summary">
-            <h2>${escapeHtml(equipment.name)}</h2>
-            <p><strong>Asset ID:</strong> ${escapeHtml(equipment.id)} · <strong>Model:</strong> ${escapeHtml(equipment.model || equipment.category)}</p>
-            <p><strong>Location:</strong> ${escapeHtml(equipment.location)} · <strong>Condition:</strong> ${escapeHtml(equipment.condition)}</p>
-          </div>
-          ${logSections}
-        </body>
-      </html>`)
-    printWindow.document.close()
-    printWindow.document.title = `CEMS_Item_Log_${equipment.id}`
-      printWindow.setTimeout(() => {
-      printWindow.focus()
-      printWindow.print()
-      }, 250)
-    }
   }
 
   return (
@@ -149,7 +71,7 @@ function ItemLog({ setPath, assetId }) {
       <div className="staff-item-log">
         <button type="button" className="staff-item-log-back" onClick={() => navigate('/staff/inventory')}>
           <span aria-hidden="true">←</span>
-          Item Log
+          Inventory
         </button>
 
         <section className="staff-item-log-summary">
@@ -160,73 +82,55 @@ function ItemLog({ setPath, assetId }) {
             <dl>
               <div><dt>Asset ID</dt><dd>{equipment.id}</dd></div>
               <div><dt>Location</dt><dd>{equipment.location}</dd></div>
-              <div><dt>Cost</dt><dd>Not recorded</dd></div>
-              <div><dt>Maintenance</dt><dd>{equipment.date.split(' ')[0]} {equipment.date.split(' ')[1]} 2026</dd></div>
+              <div><dt>Status</dt><dd>{STATUS_CONFIG[equipment.status]?.label || equipment.status}</dd></div>
+              <div><dt>Condition</dt><dd>{equipment.condition || 'Not recorded'}</dd></div>
+              <div><dt>Cost</dt><dd>{peso(equipment.cost)}</dd></div>
+              <div><dt>Warranty until</dt><dd>{equipment.warranty === 'None' ? 'None' : new Date(equipment.warranty).toLocaleDateString()}</dd></div>
             </dl>
           </div>
         </section>
 
-        <div className="staff-item-log-tabs" role="tablist" aria-label="Item log categories">
+        <div className="staff-item-log-tabs" role="tablist" aria-label="Item log">
           {tabs.map((tab) => (
-            <button
-              type="button"
-              key={tab.id}
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className={activeTab === tab.id ? 'active' : ''}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
+            <button type="button" key={tab.id} role="tab" aria-selected={activeTab === tab.id} className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)}>
+              {tab.label}{tab.id === 'repairs' && repairs.length ? ` (${repairs.length})` : ''}
             </button>
           ))}
         </div>
 
-        <section className="staff-item-log-card">
-          <div className="staff-item-log-card-heading">
-            <span className="staff-item-log-card-icon"><StaffIcon name={isMaintenance ? 'inventory' : activeTab === 'usage' ? 'calendar' : activeTab === 'repairs' ? 'computer' : 'filter'} /></span>
-            <div>
-              <h2>{equipment.name}</h2>
-              <p>{equipment.model || equipment.category}</p>
-            </div>
-          </div>
-          <dl className="staff-item-log-card-meta">
-            <div><dt>Asset ID</dt><dd>{equipment.id}</dd></div>
-            <div><dt>Condition</dt><dd>{equipment.condition}</dd></div>
-            <div><dt>Cost</dt><dd>Not recorded</dd></div>
-            <div><dt>Warranty</dt><dd>{equipment.warranty || 'Not recorded'}</dd></div>
-          </dl>
-
-          <article className={`staff-item-log-event ${copy.statusClass}`}>
-            <span className="staff-item-log-event-date">
-              {copy.status === 'Under Maintenance' ? 'Under Maintenance' : copy.status}
-              <small>{copy.date}</small>
-            </span>
-            <p>{copy.detail}</p>
-          </article>
-
-          <div className="staff-item-log-notes">
-            <strong>{copy.title}</strong>
-            {activeTab === 'maintenance' ? (
-              <>
-                <p>Compressed capacity inspection and filter cleaning.</p>
-                <ul>
-                  <li>Compressor noise assessment</li>
-                  <li>Cooling performance check</li>
-                  <li>Filter and drainage inspection</li>
-                </ul>
-                <small>No notes or service cost were supplied in the report.</small>
-              </>
-            ) : (
-              <p>No additional {activeTab} details were supplied.</p>
-            )}
-          </div>
+        <section className="staff-item-log-card" role="tabpanel">
+          {activeTab === 'history' ? (
+            !history.loaded ? <p className="staff-item-log-empty">Loading history…</p>
+              : history.error ? <p className="staff-scan-error" role="alert">{history.error}</p>
+                : history.rows.length ? (
+                  <ol className="staff-item-log-list">
+                    {history.rows.map((row, index) => (
+                      <li key={index}>
+                        <strong>{row.activityType}</strong>
+                        <p>{row.activityDescription}</p>
+                        <small>{when(row.activityAt)} · {row.performedBy || 'System'}</small>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="staff-item-log-empty">No recorded activity for this item yet.</p>
+          ) : repairs.length ? (
+            <ol className="staff-item-log-list">
+              {repairs.map((task) => (
+                <li key={task.id}>
+                  <strong>{task.id} · {task.issue}</strong>
+                  <p>{task.description || 'No description given.'}</p>
+                  <small>{STATUS_CONFIG[task.status]?.label || task.status} · {task.severity} · {task.technician} · {task.date}</small>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="staff-item-log-empty">No repair requests for this item.</p>}
         </section>
 
-        <button type="button" className="staff-item-log-export" onClick={exportAllLogs}>
+        <button type="button" className="staff-item-log-export" onClick={exportLog} disabled={!history.loaded}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" />
           </svg>
-          Export Log
+          Export log (PDF)
         </button>
       </div>
     </StaffLayout>

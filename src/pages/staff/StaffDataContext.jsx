@@ -1,32 +1,92 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { getStaffEquipment, getStaffTickets, updateStaffEquipment, updateStaffTicket } from './staffMaintenance.js'
-import { normalizeStatus, STATUS_CONFIG, getStatusStyle } from './staffStatusConfig.js'
+import { apiFetch } from '../../api/client.js'
+import { getCurrentUser } from '../auth/localAuth.js'
+import { STATUS_CONFIG, getStatusStyle } from './staffStatusConfig.js'
 import StaffDataContext from './staffDataContext.js'
 
-function loadStaffData() {
+const openStatuses = ['Unassigned', 'Assigned', 'In Progress', 'For Review']
+
+// API rows → the shapes the Staff screens already use (asset.id is the asset code, task.id the request code).
+function toAsset(row, latestTaskStatus) {
   return {
-    assets: getStaffEquipment(),
-    tasks: getStaffTickets(),
+    id: row.assetCode,
+    equipmentId: row.equipmentId,
+    name: row.equipmentName,
+    category: row.categoryName || 'Not categorized',
+    location: row.location || 'Location not recorded',
+    department: row.departmentCode,
+    condition: row.condition || '',
+    status: row.availabilityStatus,
+    date: row.assetDate,
+    cost: row.acquisitionCost,
+    warranty: row.warrantyExpiry || 'None',
+    model: [row.brand, row.model].filter(Boolean).join(' '),
+    serial: row.serialNumber || '',
+    reportStatus: latestTaskStatus || null,
+  }
+}
+
+function toTask(row, myId) {
+  return {
+    id: row.requestCode,
+    requestId: row.requestId,
+    assetId: row.assetCode,
+    asset: row.equipmentName,
+    location: row.location,
+    issue: row.issueCategory,
+    severity: row.severity,
+    status: row.requestStatus,
+    reporter: row.reportedBy || 'Staff',
+    technician: row.assignedTo || 'Unassigned',
+    description: row.description,
+    date: new Date(row.submittedAt).toLocaleDateString(),
+    createdAt: row.submittedAt,
+    updatedAt: row.closedAt || row.submittedAt,
+    repairCost: row.repairCost ?? '',
+    // Work this staff member can act on: a repair assigned to them that is not finished yet.
+    actionable: String(row.assignedStaffUserId) === String(myId) && ['Assigned', 'In Progress'].includes(row.requestStatus),
   }
 }
 
 export function StaffDataProvider({ children }) {
-  const [staffData, setStaffData] = useState(loadStaffData)
+  const [data, setData] = useState({ assets: [], tasks: [] })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [online, setOnline] = useState(() => navigator.onLine)
   const [confirmation, setConfirmation] = useState(null)
 
-  const refresh = useCallback(() => setStaffData(loadStaffData()), [])
+  const refresh = useCallback(async () => {
+    if (getCurrentUser()?.role !== 'Staff') return
+    try {
+      const [equipment, requests] = await Promise.all([apiFetch('/equipment'), apiFetch('/maintenance')])
+      const myId = getCurrentUser()?.id
+      const tasks = (requests || []).map((row) => toTask(row, myId))
+      const latestOpen = new Map()
+      tasks.forEach((task) => { if (openStatuses.includes(task.status) && !latestOpen.has(task.assetId)) latestOpen.set(task.assetId, task.status) })
+      setData({ assets: (equipment || []).filter((row) => !row.isArchived).map((row) => toAsset(row, latestOpen.get(row.assetCode))), tasks })
+      setError('')
+    } catch (loadError) {
+      setError(loadError.message || 'Could not load equipment from the server.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    const onDataChange = () => refresh()
-    const onStorage = (event) => {
-      if (!event.key || event.key.startsWith('cems-staff-')) refresh()
-    }
-
-    window.addEventListener('cems-staff-data-change', onDataChange)
-    window.addEventListener('storage', onStorage)
+    const first = window.setTimeout(refresh, 0)
+    const goOnline = () => { setOnline(true); refresh() }
+    const goOffline = () => setOnline(false)
+    const onFocus = () => refresh()
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('cems-staff-data-change', onFocus)
     return () => {
-      window.removeEventListener('cems-staff-data-change', onDataChange)
-      window.removeEventListener('storage', onStorage)
+      window.clearTimeout(first)
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('cems-staff-data-change', onFocus)
     }
   }, [refresh])
 
@@ -36,36 +96,56 @@ export function StaffDataProvider({ children }) {
     return () => window.clearTimeout(timeout)
   }, [confirmation])
 
-  const updateAsset = useCallback((assetId, updates) => {
-    const status = normalizeStatus(updates.status)
-    if (!status || !STATUS_CONFIG[status].assetAvailability) {
-      throw new Error('Choose a valid equipment status.')
-    }
-    const asset = updateStaffEquipment(assetId, { ...updates, status })
-    refresh()
-    setConfirmation({ id: asset.id, name: asset.name, status: asset.reportStatus || asset.status })
-    return asset
-  }, [refresh])
+  const requireOnline = () => {
+    if (!navigator.onLine) throw new Error('You are offline. Your entries are kept; send them again when you have signal.')
+  }
 
-  const updateTask = useCallback((taskId, updates) => {
-    const task = updateStaffTicket(taskId, updates)
-    const asset = loadStaffData().assets.find((item) => item.id === task.assetId)
-    refresh()
-    setConfirmation({
-      id: asset?.id || task.assetId,
-      name: asset?.name || task.asset,
-      status: task.status,
+  /** Reports a problem on a registered asset (POST /api/maintenance). Unknown codes are rejected, not invented. */
+  const createTask = useCallback(async ({ assetId, issue, severity, description }) => {
+    requireOnline()
+    const code = String(assetId || '').trim().toLowerCase()
+    const asset = data.assets.find((item) => item.id.toLowerCase() === code || item.serial.toLowerCase() === code)
+    if (!asset) throw new Error(`"${assetId}" is not in your department's inventory. Check the label, or ask your administrator to register it.`)
+    const row = await apiFetch('/maintenance', { method: 'POST', body: { equipmentId: asset.equipmentId, issueCategory: issue, severity, description } })
+    await refresh()
+    setConfirmation({ id: asset.id, name: asset.name, status: 'Unassigned', text: 'Problem reported to your administrator' })
+    return toTask(row, getCurrentUser()?.id)
+  }, [data.assets, refresh])
+
+  /** Records the repair result (POST /api/maintenance/{id}/repair-report). An administrator then reviews and closes it. */
+  const updateTask = useCallback(async (taskId, updates) => {
+    requireOnline()
+    const task = data.tasks.find((item) => item.id === taskId)
+    if (!task) throw new Error(`Maintenance task ${taskId} could not be found.`)
+    const unserviceable = updates.status === 'Unserviceable'
+    const steps = String(updates.repairSteps || '').trim()
+    const cost = String(updates.repairCost ?? '').trim()
+    await apiFetch(`/maintenance/${task.requestId}/repair-report`, {
+      method: 'POST',
+      body: {
+        actionPerformed: (steps.split('\n')[0] || (unserviceable ? 'Assessed as unserviceable' : 'Repair completed')).slice(0, 150),
+        repairSteps: steps || null,
+        partsReplaced: String(updates.partsReplaced || '').trim() || null,
+        repairCost: cost === '' ? null : Number(cost),
+        proposedOutcome: unserviceable ? 'Unserviceable' : 'Repaired',
+        unserviceableReason: unserviceable ? String(updates.unserviceableReason || '').trim() : null,
+      },
     })
-    return task
-  }, [refresh])
+    await refresh()
+    setConfirmation({ id: task.assetId, name: task.asset, status: 'For Review', text: 'Repair report sent for review' })
+    return { ...task, status: 'For Review' }
+  }, [data.tasks, refresh])
 
   const value = useMemo(() => ({
-    assets: staffData.assets,
-    tasks: staffData.tasks,
-    updateAsset,
+    assets: data.assets,
+    tasks: data.tasks,
+    loading,
+    error,
+    online,
+    createTask,
     updateTask,
     refresh,
-  }), [staffData, updateAsset, updateTask, refresh])
+  }), [data, loading, error, online, createTask, updateTask, refresh])
 
   return (
     <StaffDataContext.Provider value={value}>
@@ -74,7 +154,7 @@ export function StaffDataProvider({ children }) {
         <div className="staff-status-toast" role="status" aria-live="polite">
           <span>
             <strong>{confirmation.id} · {confirmation.name}</strong>
-            <small>Updated to <b>{confirmation.status}</b></small>
+            <small>{confirmation.text}</small>
           </span>
           <span className="staff-status-toast-pill" style={getStatusStyle(confirmation.status)}>
             <i aria-hidden="true" />
