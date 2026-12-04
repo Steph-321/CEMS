@@ -438,6 +438,12 @@ namespace cems_api.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int?>("OccurrenceCount")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OccurrenceIndex")
+                        .HasColumnType("int");
+
                     b.Property<DateOnly>("ScheduleDate")
                         .HasColumnType("date");
 
@@ -452,6 +458,10 @@ namespace cems_api.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("SeriesId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<int>("StaffUserId")
                         .HasColumnType("int");
@@ -478,11 +488,11 @@ namespace cems_api.Migrations
 
                     b.ToTable("EquipmentSchedule", null, t =>
                         {
-                            t.HasCheckConstraint("CK_EquipmentSchedule_Status", "[ScheduleStatus] IN ('Scheduled','Confirmed','Approved','Cancelled')");
+                            t.HasCheckConstraint("CK_EquipmentSchedule_Status", "[ScheduleStatus] IN ('Scheduled','In Progress','Completed','Overdue','Confirmed','Approved','Cancelled')");
 
                             t.HasCheckConstraint("CK_EquipmentSchedule_TimeRange", "[EndTime] > [StartTime]");
 
-                            t.HasCheckConstraint("CK_EquipmentSchedule_Type", "[ScheduleType] IN ('Equipment session','Maintenance','Inspection','Appointment')");
+                            t.HasCheckConstraint("CK_EquipmentSchedule_Type", "[ScheduleType] IN ('Inspection appointment','Equipment session','Maintenance','Inspection','Appointment')");
                         });
                 });
 
@@ -860,6 +870,9 @@ namespace cems_api.Migrations
                     b.Property<int?>("RequestId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ScheduleId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -872,6 +885,8 @@ namespace cems_api.Migrations
                     b.HasIndex("RecipientRoleId");
 
                     b.HasIndex("RequestId");
+
+                    b.HasIndex("ScheduleId");
 
                     b.HasIndex("RecipientUserId", "IsRead");
 
@@ -1243,6 +1258,11 @@ namespace cems_api.Migrations
                         .WithMany()
                         .HasForeignKey("RequestId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("cems_api.Models.EquipmentSchedule", null)
+                        .WithMany()
+                        .HasForeignKey("ScheduleId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("cems_api.Models.RetirementAssessment", b =>

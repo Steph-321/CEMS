@@ -1,19 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import seal from '../../assets/campus-seal.png'
 import {
-  evaluateScheduleAlerts,
   focusScheduleStorageKey,
-  isNotificationForUser,
-  persistScheduleList,
-  persistScheduleNotifications,
-  readScheduleList,
+  loadScheduleList,
+  loadScheduleNotifications,
+  markScheduleNotificationsRead,
   readScheduleNotifications,
-  scheduleListEvent,
   scheduleNotificationsEvent,
   scheduleNotificationsStorageKey,
-  scheduleStorageKey,
 } from './scheduler/scheduleNotifications.js'
-import { getScheduleActor, useSchedulerRole } from './scheduler/schedulePermissions.js'
 import { useStaffData } from './useStaffData.js'
 import { getCurrentUser } from '../auth/localAuth.js'
 
@@ -34,7 +29,6 @@ export function StaffIcon({ name }) {
 }
 
 function StaffLayout({ setPath, activePath, children }) {
-  const { role } = useSchedulerRole()
   const { tasks, online, error: dataError, refresh } = useStaffData()
   const assignedToMe = tasks.filter((task) => task.actionable)
   const me = getCurrentUser()
@@ -43,7 +37,6 @@ function StaffLayout({ setPath, activePath, children }) {
   const [notificationFilter, setNotificationFilter] = useState('All')
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false)
   const [toastNotification, setToastNotification] = useState(null)
-  const actor = getScheduleActor(role)
 
   const navigate = (path) => {
     window.history.pushState({}, '', path)
@@ -51,74 +44,48 @@ function StaffLayout({ setPath, activePath, children }) {
   }
 
   const visibleNotifications = useMemo(() => notifications
-    .filter((notification) => isNotificationForUser(notification, role, actor))
     .filter((notification) => notificationFilter === 'All' || notification.type === notificationFilter.toLowerCase())
-    .sort((first, second) => second.createdAt.localeCompare(first.createdAt)), [notifications, notificationFilter, role, actor])
-  const unreadCount = visibleNotifications.filter((notification) => !notification.read).length
+    .sort((first, second) => second.createdAt.localeCompare(first.createdAt)), [notifications, notificationFilter])
+  const unreadCount = notifications.filter((notification) => !notification.read).length
   const bellCount = unreadCount + assignedToMe.length
 
   // Fresh equipment and requests each time a staff screen opens (also covers the first screen after sign-in).
   useEffect(() => { window.dispatchEvent(new Event('cems-staff-data-change')) }, [])
 
   useEffect(() => {
-    let evaluating = false
     const seenIds = new Set(readScheduleNotifications().map((notification) => notification.id))
 
-    const refreshNotifications = () => {
+    // Shows a toast for an unread notification that was not in the last copy.
+    const onNotificationsUpdate = () => {
       const nextNotifications = readScheduleNotifications()
-      const added = nextNotifications.filter((notification) => !seenIds.has(notification.id))
+      const added = nextNotifications.find((notification) => !seenIds.has(notification.id) && !notification.read)
       nextNotifications.forEach((notification) => seenIds.add(notification.id))
       setNotifications(nextNotifications)
-      const activeRole = role
-      const activeActor = getScheduleActor(activeRole)
-      const toastNotice = added.find((notification) => isNotificationForUser(notification, activeRole, activeActor))
-      if (toastNotice) setToastNotification(toastNotice)
+      if (added) setToastNotification(added)
     }
-
-    const evaluate = () => {
-      if (evaluating) return
-      evaluating = true
-      try {
-        const result = evaluateScheduleAlerts(readScheduleList(), readScheduleNotifications())
-        if (result.schedulesChanged) persistScheduleList(result.schedules, false)
-        if (result.createdNotifications.length) {
-          persistScheduleNotifications(result.notifications, false)
-        }
-        if (result.schedulesChanged) {
-          window.dispatchEvent(new CustomEvent(scheduleListEvent, { detail: { schedules: result.schedules } }))
-        }
-        if (result.createdNotifications.length) {
-          window.dispatchEvent(new CustomEvent(scheduleNotificationsEvent, { detail: { notifications: result.notifications } }))
-        }
-      } finally {
-        evaluating = false
-      }
+    const refresh = () => {
+      loadScheduleNotifications().catch(() => {})
+      loadScheduleList().catch(() => {})
     }
-
-    const onScheduleUpdate = () => evaluate()
-    const onNotificationsUpdate = () => refreshNotifications()
     const onStorage = (event) => {
-      if (event.key === scheduleStorageKey) evaluate()
-      if (event.key === scheduleNotificationsStorageKey) refreshNotifications()
+      if (event.key === scheduleNotificationsStorageKey) onNotificationsUpdate()
     }
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') evaluate()
+      if (document.visibilityState === 'visible') refresh()
     }
 
-    evaluate()
-    const interval = window.setInterval(evaluate, 60_000)
-    window.addEventListener(scheduleListEvent, onScheduleUpdate)
+    refresh()
+    const interval = window.setInterval(refresh, 60_000)
     window.addEventListener(scheduleNotificationsEvent, onNotificationsUpdate)
     window.addEventListener('storage', onStorage)
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       window.clearInterval(interval)
-      window.removeEventListener(scheduleListEvent, onScheduleUpdate)
       window.removeEventListener(scheduleNotificationsEvent, onNotificationsUpdate)
       window.removeEventListener('storage', onStorage)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [role])
+  }, [])
 
   useEffect(() => {
     if (!toastNotification) return undefined
@@ -136,14 +103,12 @@ function StaffLayout({ setPath, activePath, children }) {
   }, [notificationCenterOpen])
 
   const markNotificationRead = (notificationId) => {
-    const updated = notifications.map((notification) => (
-      notification.id === notificationId ? { ...notification, read: true } : notification
-    ))
-    persistScheduleNotifications(updated)
+    markScheduleNotificationsRead(notificationId).catch(() => {})
   }
 
+  // Marks every notification read, maintenance ones included (the API has one "read all").
   const markAllNotificationsRead = () => {
-    persistScheduleNotifications(notifications.map((notification) => ({ ...notification, read: true })))
+    markScheduleNotificationsRead().catch(() => {})
   }
 
   const openNotification = (notification) => {

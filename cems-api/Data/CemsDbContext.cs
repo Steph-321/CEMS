@@ -417,9 +417,9 @@ namespace cems_api.Data
                 e.ToTable("EquipmentSchedule", t =>
                 {
                     t.HasCheckConstraint("CK_EquipmentSchedule_Type",
-                        "[ScheduleType] IN ('Equipment session','Maintenance','Inspection','Appointment')");
+                        "[ScheduleType] IN ('Inspection appointment','Equipment session','Maintenance','Inspection','Appointment')");
                     t.HasCheckConstraint("CK_EquipmentSchedule_Status",
-                        "[ScheduleStatus] IN ('Scheduled','Confirmed','Approved','Cancelled')");
+                        "[ScheduleStatus] IN ('Scheduled','In Progress','Completed','Overdue','Confirmed','Approved','Cancelled')");
                     t.HasCheckConstraint("CK_EquipmentSchedule_TimeRange",
                         "[EndTime] > [StartTime]");
                 });
@@ -433,6 +433,7 @@ namespace cems_api.Data
                 e.Property(s => s.EndTime).IsRequired();
                 e.Property(s => s.ScheduleStatus).IsRequired().HasMaxLength(30).HasDefaultValue("Scheduled");
                 e.Property(s => s.CancellationReason).HasMaxLength(255);
+                e.Property(s => s.SeriesId).HasMaxLength(64);
                 e.Property(s => s.IsArchived).IsRequired().HasDefaultValue(false);
                 e.Property(s => s.CreatedAt).IsRequired();
 
@@ -494,6 +495,12 @@ namespace cems_api.Data
                  .WithMany()
                  .HasForeignKey(n => n.EquipmentId)
                  .OnDelete(DeleteBehavior.SetNull);
+
+                // NoAction: schedules are never deleted (archive only), and SQL Server allows one cascade path.
+                e.HasOne<EquipmentSchedule>()
+                 .WithMany()
+                 .HasForeignKey(n => n.ScheduleId)
+                 .OnDelete(DeleteBehavior.NoAction);
 
                 e.HasOne<MaintenanceRequest>()
                  .WithMany()

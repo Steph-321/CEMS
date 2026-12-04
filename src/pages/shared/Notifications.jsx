@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../api/client.js'
+import { focusScheduleStorageKey } from '../staff/scheduler/scheduleNotifications.js'
 import { formatDateTime } from './users/userHelpers.js'
 
 /** The signed-in user's notifications from the database. Opening one marks it read. */
@@ -24,9 +25,11 @@ function Notifications({ Layout, setPath, basePath }) {
     try {
       if (!item.isRead) await apiFetch(`/notifications/${item.notificationId}/read`, { method: 'PATCH' })
       window.dispatchEvent(new Event('cems-notifications-changed'))
-      if (item.requestId) {
-        window.history.pushState({}, '', `${basePath}/maintenance`)
-        setPath(`${basePath}/maintenance`)
+      if (item.requestId || item.scheduleId) {
+        const page = item.requestId ? 'maintenance' : 'schedule'
+        if (item.scheduleId) localStorage.setItem(focusScheduleStorageKey, `SCH-${String(item.scheduleId).padStart(3, '0')}`)
+        window.history.pushState({}, '', `${basePath}/${page}`)
+        setPath(`${basePath}/${page}`)
       } else {
         await load()
       }
