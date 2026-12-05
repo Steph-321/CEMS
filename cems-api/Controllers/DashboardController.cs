@@ -15,7 +15,9 @@ namespace cems_api.Controllers
     [Authorize(Roles = $"{Roles.SuperAdmin},{Roles.Administrator}")]
     public class DashboardController : ApiControllerBase
     {
-        private static readonly string[] OpenRequestStatuses = { "Unassigned", "Assigned", "In Progress" };
+        private static readonly string[] OpenRequestStatuses = { "Unassigned", "Assigned", "In Progress", "For Review" };
+        // Same rule as Reports and Retirement: only repairs an Administrator approved count as spending.
+        private static readonly string[] ClosedWithRepair = { "Completed", "Unserviceable" };
 
         public DashboardController(CemsDbContext db) : base(db) { }
 
@@ -41,10 +43,11 @@ namespace cems_api.Controllers
                 .Select(g => new { Status = g.Key, Count = g.Count() })
                 .ToListAsync();
 
-            // Repair spending for the last 6 calendar months, from completed maintenance logs.
+            // Approved repair spending for the last 6 calendar months.
             var firstMonth = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-5);
             var costRows = await Db.MaintenanceLogs.AsNoTracking()
-                .Where(l => equipmentIds.Contains(l.EquipmentId) && l.CompletedAt >= firstMonth && l.RepairCost != null)
+                .Where(l => equipmentIds.Contains(l.EquipmentId) && l.CompletedAt >= firstMonth && l.RepairCost != null
+                    && (l.RequestId == null || Db.MaintenanceRequests.Any(r => r.RequestId == l.RequestId && ClosedWithRepair.Contains(r.RequestStatus))))
                 .GroupBy(l => new { l.CompletedAt!.Value.Year, l.CompletedAt.Value.Month })
                 .Select(g => new { g.Key.Year, g.Key.Month, Total = g.Sum(l => l.RepairCost!.Value) })
                 .ToListAsync();
@@ -64,7 +67,7 @@ namespace cems_api.Controllers
             var warrantyExpiringCount = await active.CountAsync(e => e.WarrantyExpiry != null && e.WarrantyExpiry >= today && e.WarrantyExpiry <= today.AddDays(30));
 
             var recentActivity = await Db.EquipmentActivityLogs.AsNoTracking()
-                .Where(a => equipmentIds.Contains(a.EquipmentId))
+                .Where(a => a.EquipmentId != null && equipmentIds.Contains(a.EquipmentId.Value))
                 .OrderByDescending(a => a.ActivityAt)
                 .Take(8)
                 .Select(a => new
@@ -82,6 +85,9 @@ namespace cems_api.Controllers
                 .Take(4)
                 .Select(s => new { s.ScheduleId, s.Title, s.ScheduleType, s.ScheduleDate, s.StartTime, s.EndTime })
                 .ToListAsync();
+
+            var overdueInspections = await Db.EquipmentSchedules.AsNoTracking()
+                .CountAsync(s => equipmentIds.Contains(s.EquipmentId) && !s.IsArchived && s.ScheduleStatus == "Overdue");
 
             object? departments = null;
             if (caller.IsSuperAdmin)
@@ -120,12 +126,14 @@ namespace cems_api.Controllers
                     Unassigned = requestCounts.FirstOrDefault(r => r.Status == "Unassigned")?.Count ?? 0,
                     Assigned = requestCounts.FirstOrDefault(r => r.Status == "Assigned")?.Count ?? 0,
                     InProgress = requestCounts.FirstOrDefault(r => r.Status == "In Progress")?.Count ?? 0,
+                    ForReview = requestCounts.FirstOrDefault(r => r.Status == "For Review")?.Count ?? 0,
                 },
                 MonthlyRepairCosts = monthlyRepairCosts,
                 WarrantyExpiringCount = warrantyExpiringCount,
                 WarrantyExpiring = warrantyExpiring,
                 RecentActivity = recentActivity,
                 UpcomingSchedules = upcomingSchedules,
+                OverdueInspections = overdueInspections,
                 Departments = departments,
             });
         }

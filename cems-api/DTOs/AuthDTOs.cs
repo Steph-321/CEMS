@@ -19,6 +19,7 @@ namespace cems_api.DTOs
         public string Role         { get; set; } = string.Empty;
         public int    UserId       { get; set; }
         public int?   DepartmentId { get; set; }
+        public string? DepartmentCode { get; set; }
         public bool   MustChangePassword { get; set; }
     }
 }

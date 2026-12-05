@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../api/client.js'
-import { focusScheduleStorageKey } from '../staff/scheduler/scheduleNotifications.js'
+import { notificationPage } from './notificationLinks.js'
 import { formatDateTime } from './users/userHelpers.js'
 
 const bellIcon = (
@@ -53,8 +53,7 @@ function NotificationBell({ navigate, basePath }) {
   const openItem = async (item) => {
     try {
       await markRead(item)
-      const page = item.requestId ? 'maintenance' : item.scheduleId ? 'schedule' : item.notificationType === 'Audit' ? 'retirement' : null
-      if (item.scheduleId) localStorage.setItem(focusScheduleStorageKey, `SCH-${String(item.scheduleId).padStart(3, '0')}`)
+      const page = notificationPage(item)
       if (page) {
         setOpen(false)
         navigate(`${basePath}/${page}`)

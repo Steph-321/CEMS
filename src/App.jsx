@@ -1,9 +1,9 @@
 import { lazy, useEffect, useState } from 'react'
+import { apiFetch, sessionEvent } from './api/client.js'
 import Login from './pages/auth/login.jsx'
+import ForcedPasswordChange from './pages/auth/ForcedPasswordChange.jsx'
 const AdminDashboard = lazy(() => import('./pages/admin/dashboard.jsx'))
 const ManageEquipment = lazy(() => import('./pages/admin/manageEquipment.jsx'))
-const EquipmentCategories = lazy(() => import('./pages/admin/equipmentCategories.jsx'))
-const EquipmentStatus = lazy(() => import('./pages/admin/equipmentStatus.jsx'))
 const Maintenance = lazy(() => import('./pages/admin/maintenance.jsx'))
 const Inspections = lazy(() => import('./pages/admin/inspections.jsx'))
 const Schedule = lazy(() => import('./pages/admin/schedule.jsx'))
@@ -13,11 +13,9 @@ const ActivityLogs = lazy(() => import('./pages/admin/activityLogs.jsx'))
 const Notifications = lazy(() => import('./pages/admin/notifications.jsx'))
 const ManageUsers = lazy(() => import('./pages/admin/manageUsers.jsx'))
 const AddUser = lazy(() => import('./pages/admin/addUser.jsx'))
-const Settings = lazy(() => import('./pages/admin/settings.jsx'))
 const SuperAdminDashboard = lazy(() => import('./pages/SuperAdmin/dashboard.jsx'))
 const SuperAdminManageEquipment = lazy(() => import('./pages/SuperAdmin/manageEquipment.jsx'))
 const SuperAdminEquipmentCategories = lazy(() => import('./pages/SuperAdmin/equipmentCategories.jsx'))
-const SuperAdminEquipmentStatus = lazy(() => import('./pages/SuperAdmin/equipmentStatus.jsx'))
 const SuperAdminMaintenance = lazy(() => import('./pages/SuperAdmin/maintenance.jsx'))
 const SuperAdminInspections = lazy(() => import('./pages/SuperAdmin/inspections.jsx'))
 const SuperAdminSchedule = lazy(() => import('./pages/SuperAdmin/schedule.jsx'))
@@ -37,7 +35,7 @@ const StaffScan = lazy(() => import('./pages/staff/scan.jsx'))
 const StaffProfile = lazy(() => import('./pages/staff/profile.jsx'))
 const StaffItemLog = lazy(() => import('./pages/staff/itemLog.jsx'))
 const StaffRepair = lazy(() => import('./pages/staff/staffRepair.jsx'))
-import { getCurrentUser } from './pages/auth/localAuth.js'
+import { clearCurrentUser, getCurrentUser, saveCurrentUser } from './pages/auth/localAuth.js'
 import './App.css'
 
 /** True when a database-backed session exists for the given role (see getCurrentUser). */
@@ -53,12 +51,42 @@ function isLoggedInAs(role) {
 const protectedAreas = [['/admin/', 'Administrator'], ['/superadmin/', 'SuperAdmin'], ['/staff', 'Staff']]
 
 function App() {
-  const [path, setPath] = useState(window.location.pathname)
+  // Pages may navigate to "/admin/maintenance?tab=For%20review"; routing uses the part before "?".
+  const [fullPath, setPath] = useState(window.location.pathname + window.location.search)
+  const path = fullPath.split('?')[0]
+  const [, setSessionVersion] = useState(0)
 
   useEffect(() => {
-    const onPopState = () => setPath(window.location.pathname)
+    const onPopState = () => setPath(window.location.pathname + window.location.search)
+    // client.js reports a rejected token (sign out) or a temporary password the server still requires changing.
+    const onSession = (event) => {
+      if (event.detail === 'signed-out') {
+        clearCurrentUser()
+        window.history.pushState({}, '', '/login')
+        setPath('/login')
+      } else if (event.detail === 'must-change-password') {
+        const user = getCurrentUser()
+        if (user) saveCurrentUser({ ...user, mustChangePassword: true })
+        setSessionVersion((version) => version + 1)
+      }
+    }
     window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
+    window.addEventListener(sessionEvent, onSession)
+    // Refresh the saved user from the database once per page load (name, department, deactivation, password flag).
+    if (getCurrentUser()) {
+      apiFetch('/auth/me')
+        .then((me) => {
+          const user = getCurrentUser()
+          if (!user) return
+          saveCurrentUser({ ...user, name: me.fullName, username: me.username, email: me.email, role: me.role, department: me.departmentCode || '', mustChangePassword: me.mustChangePassword })
+          setSessionVersion((version) => version + 1)
+        })
+        .catch(() => {})
+    }
+    return () => {
+      window.removeEventListener('popstate', onPopState)
+      window.removeEventListener(sessionEvent, onSession)
+    }
   }, [])
 
   const navigate = (to) => {
@@ -76,11 +104,20 @@ function App() {
     navigate('/login')
     return null
   }
+  // A temporary password must be replaced before anything else (the API enforces the same rule).
+  if (area && getCurrentUser()?.mustChangePassword) {
+    return <ForcedPasswordChange onDone={() => setSessionVersion((version) => version + 1)} />
+  }
+  const detailId = (prefix) => (path.startsWith(prefix) && /^\d+$/.test(path.slice(prefix.length)) ? path.slice(prefix.length) : null)
+  for (const [base, Equipment, MaintenancePage] of [['/admin', ManageEquipment, Maintenance], ['/superadmin', SuperAdminManageEquipment, SuperAdminMaintenance]]) {
+    const equipmentId = detailId(`${base}/equipment/`)
+    if (equipmentId) return <Equipment setPath={setPath} equipmentId={equipmentId} />
+    const requestId = detailId(`${base}/maintenance/`)
+    if (requestId) return <MaintenancePage setPath={setPath} requestId={requestId} />
+  }
 
   if (path === '/admin/dashboard') return <AdminDashboard setPath={setPath} />
   if (path === '/admin/equipment') return <ManageEquipment setPath={setPath} />
-  if (path === '/admin/categories') return <EquipmentCategories setPath={setPath} />
-  if (path === '/admin/status') return <EquipmentStatus setPath={setPath} />
   if (path === '/admin/maintenance') return <Maintenance setPath={setPath} />
   if (path === '/admin/inspections') return <Inspections setPath={setPath} />
   if (path === '/admin/schedule') return <Schedule setPath={setPath} />
@@ -90,11 +127,8 @@ function App() {
   if (path === '/admin/notifications') return <Notifications setPath={setPath} />
   if (path === '/admin/users/add') return <AddUser setPath={setPath} />
   if (path === '/admin/users') return <ManageUsers setPath={setPath} />
-  if (path === '/admin/settings') return <Settings setPath={setPath} />
   if (path === '/superadmin/dashboard') return <SuperAdminDashboard setPath={setPath} />
   if (path === '/superadmin/equipment') return <SuperAdminManageEquipment setPath={setPath} />
-  if (path === '/superadmin/categories') return <SuperAdminEquipmentCategories setPath={setPath} />
-  if (path === '/superadmin/status') return <SuperAdminEquipmentStatus setPath={setPath} />
   if (path === '/superadmin/maintenance') return <SuperAdminMaintenance setPath={setPath} />
   if (path === '/superadmin/inspections') return <SuperAdminInspections setPath={setPath} />
   if (path === '/superadmin/schedule') return <SuperAdminSchedule setPath={setPath} />
@@ -106,6 +140,7 @@ function App() {
   if (path === '/superadmin/users') return <SuperAdminManageUsers setPath={setPath} />
   if (path === '/superadmin/departments') return <SuperAdminDepartments setPath={setPath} />
   if (path === '/superadmin/settings') return <SuperAdminSettings setPath={setPath} />
+  if (path === '/superadmin/categories') return <SuperAdminEquipmentCategories setPath={setPath} />
   if (path === '/staff' || path === '/staff/dashboard') return <StaffDashboard setPath={setPath} />
   if (path.startsWith('/staff/notifications/')) {
     return <StaffNotifications setPath={setPath} reportId={path.slice('/staff/notifications/'.length)} />

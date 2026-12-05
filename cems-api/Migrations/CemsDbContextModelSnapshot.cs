@@ -299,7 +299,10 @@ namespace cems_api.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
-                    b.Property<int>("EquipmentId")
+                    b.Property<int?>("DepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("EquipmentId")
                         .HasColumnType("int");
 
                     b.Property<int?>("PerformedByUserId")
@@ -308,6 +311,8 @@ namespace cems_api.Migrations
                     b.HasKey("ActivityId");
 
                     b.HasIndex("ActivityAt");
+
+                    b.HasIndex("DepartmentId");
 
                     b.HasIndex("EquipmentId");
 
@@ -555,17 +560,25 @@ namespace cems_api.Migrations
                     b.Property<string>("ChecklistResults")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("ConditionFound")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<int>("EquipmentId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("FollowUpRequestId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("InspectedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("InspectionNotes")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<string>("InspectionType")
                         .IsRequired()
@@ -586,6 +599,9 @@ namespace cems_api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<int?>("ScheduleId")
+                        .HasColumnType("int");
+
                     b.Property<DateOnly?>("ScheduledDate")
                         .HasColumnType("date");
 
@@ -593,12 +609,20 @@ namespace cems_api.Migrations
 
                     b.HasIndex("EquipmentId");
 
+                    b.HasIndex("FollowUpRequestId");
+
                     b.HasIndex("InspectedAt");
 
                     b.HasIndex("InspectorUserId");
 
+                    b.HasIndex("ScheduleId")
+                        .IsUnique()
+                        .HasFilter("[ScheduleId] IS NOT NULL");
+
                     b.ToTable("Inspection", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Inspection_ConditionFound", "[ConditionFound] IS NULL OR [ConditionFound] IN ('Good','Fair','Needs Repair','Unserviceable')");
+
                             t.HasCheckConstraint("CK_Inspection_InspectionType", "[InspectionType] IN ('Routine','Quarterly','Annual','Post-Repair','Pre-Retirement')");
 
                             t.HasCheckConstraint("CK_Inspection_Outcome", "[Outcome] IS NULL OR [Outcome] IN ('Passed','Failed','Conditional','Pending')");
@@ -995,6 +1019,57 @@ namespace cems_api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("cems_api.Models.SystemSettings", b =>
+                {
+                    b.Property<int>("SettingsId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InspectionReminderDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("QuarterlyOccurrences")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("RepairRatioThreshold")
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<int>("UnassignedOverdueDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("SettingsId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("SystemSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SystemSettings_OverdueDays", "[UnassignedOverdueDays] BETWEEN 1 AND 30");
+
+                            t.HasCheckConstraint("CK_SystemSettings_Quarterly", "[QuarterlyOccurrences] BETWEEN 2 AND 12");
+
+                            t.HasCheckConstraint("CK_SystemSettings_ReminderDays", "[InspectionReminderDays] BETWEEN 2 AND 30");
+
+                            t.HasCheckConstraint("CK_SystemSettings_RepairRatio", "[RepairRatioThreshold] > 0 AND [RepairRatioThreshold] <= 1");
+
+                            t.HasCheckConstraint("CK_SystemSettings_SingleRow", "[SettingsId] = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            SettingsId = 1,
+                            InspectionReminderDays = 7,
+                            QuarterlyOccurrences = 4,
+                            RepairRatioThreshold = 0.50m,
+                            UnassignedOverdueDays = 3
+                        });
+                });
+
             modelBuilder.Entity("cems_api.Models.Users", b =>
                 {
                     b.Property<int>("UserId")
@@ -1100,11 +1175,15 @@ namespace cems_api.Migrations
 
             modelBuilder.Entity("cems_api.Models.EquipmentActivityLog", b =>
                 {
+                    b.HasOne("cems_api.Models.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("cems_api.Models.Equipment", null)
                         .WithMany()
                         .HasForeignKey("EquipmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("cems_api.Models.Users", null)
                         .WithMany()
@@ -1160,11 +1239,21 @@ namespace cems_api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("cems_api.Models.MaintenanceRequest", null)
+                        .WithMany()
+                        .HasForeignKey("FollowUpRequestId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("cems_api.Models.Users", null)
                         .WithMany()
                         .HasForeignKey("InspectorUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("cems_api.Models.EquipmentSchedule", null)
+                        .WithMany()
+                        .HasForeignKey("ScheduleId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("cems_api.Models.MaintenanceAssignment", b =>
@@ -1277,6 +1366,14 @@ namespace cems_api.Migrations
                         .HasForeignKey("EquipmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("cems_api.Models.SystemSettings", b =>
+                {
+                    b.HasOne("cems_api.Models.Users", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("cems_api.Models.Users", b =>

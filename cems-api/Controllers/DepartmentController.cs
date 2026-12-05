@@ -47,6 +47,9 @@ namespace cems_api.Controllers
             Apply(department, input, code);
             Db.Departments.Add(department);
             await Db.SaveChangesAsync();
+            LogActivity((await GetCallerAsync())?.UserId, "Department Created", $"Department {code} ({department.Name}) was created.",
+                departmentId: department.DepartmentId);
+            await Db.SaveChangesAsync();
             return Ok(new { department.DepartmentId });
         }
 
@@ -62,8 +65,12 @@ namespace cems_api.Controllers
             if (await Db.Departments.AnyAsync(d => d.Code == code && d.DepartmentId != id))
                 return Fail(409, $"Department code \"{code}\" is already in use.");
 
+            var wasActive = department.IsActive;
             Apply(department, input, code);
             department.UpdatedAt = DateTime.UtcNow;
+            LogActivity((await GetCallerAsync())?.UserId, "Department Updated",
+                $"Department {code} was updated{(wasActive == department.IsActive ? "" : department.IsActive ? " and activated" : " and deactivated (its users can no longer sign in)")}.",
+                departmentId: department.DepartmentId);
             await Db.SaveChangesAsync();
             return NoContent();
         }
@@ -80,8 +87,17 @@ namespace cems_api.Controllers
         {
             var department = await Db.Departments.FindAsync(id);
             if (department is null) return NotFound(new { message = "Department not found." });
+            if (department.IsArchived == archived) return NoContent();
+            if (archived)
+            {
+                var activeEquipment = await Db.Equipment.CountAsync(e => e.DepartmentId == id && !e.IsArchived);
+                if (activeEquipment > 0)
+                    return Fail(409, $"{department.Code} still has {activeEquipment} active equipment item(s). Move or archive them first.");
+            }
 
             department.IsArchived = archived;
+            LogActivity((await GetCallerAsync())?.UserId, archived ? "Department Archived" : "Department Restored",
+                $"Department {department.Code} was {(archived ? "archived; its users can no longer sign in" : "restored")}.", departmentId: id);
             department.ArchivedAt = archived ? DateTime.UtcNow : null;
             department.UpdatedAt = DateTime.UtcNow;
             await Db.SaveChangesAsync();

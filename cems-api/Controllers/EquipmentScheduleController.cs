@@ -104,6 +104,11 @@ namespace cems_api.Controllers
             if (schedule is null) return Fail(404, "Schedule not found, or you cannot edit it.");
             if (caller.Role == Roles.Staff && !input.Type.Contains("Inspection")) return Fail(403, "Staff can schedule inspections only.");
             if (input.Status is not null && !Statuses.Contains(input.Status)) return Fail(400, "Choose a valid status.");
+            if (await Db.Inspections.AnyAsync(i => i.ScheduleId == id))
+                return Fail(409, "This inspection already has a recorded result, so it can no longer be changed.");
+            // An inspection is completed by recording its result (POST /api/inspections), never by status alone.
+            if (input.Status == "Completed" && schedule.ScheduleStatus != "Completed" && ScheduleNotifier.IsInspection(schedule))
+                return Fail(400, "Record the inspection result to complete this inspection.");
 
             var (fields, error) = await ValidateAsync(input, caller);
             if (error is not null) return error;
@@ -186,11 +191,12 @@ namespace cems_api.Controllers
             var summary = count > 1 ? $" ({count} occurrences)" : "";
             await ScheduleNotifier.NotifyAsync(Db, schedule, $"{kind} {action}",
                 $"{schedule.Title}{summary} was {action} by {actorName}.", excludeUserId: caller.UserId, includeSuperAdmins: true);
+            LogActivity(caller.UserId, kind, $"{kind} \"{schedule.Title}\" on {schedule.ScheduleDate:yyyy-MM-dd}{summary} was {action}.", schedule.EquipmentId);
             await Db.SaveChangesAsync();
         }
 
         private record ScheduleRow(EquipmentSchedule Schedule, string EquipmentName, string AssetCode, string DepartmentCode,
-            string? CoordinatorName, string? CreatedByName);
+            string? CoordinatorName, string? CreatedByName, int? InspectionId, string? InspectionOutcome);
 
         private record ParsedFields(DateOnly Date, TimeOnly Start, TimeOnly End);
 
@@ -206,7 +212,9 @@ namespace cems_api.Controllers
                 e.AssetCode,
                 e.Department!.Code,
                 Db.Users.Where(u => u.UserId == s.StaffUserId).Select(u => u.FullName).FirstOrDefault(),
-                Db.Users.Where(u => u.UserId == s.CreatedByUserId).Select(u => u.FullName).FirstOrDefault());
+                Db.Users.Where(u => u.UserId == s.CreatedByUserId).Select(u => u.FullName).FirstOrDefault(),
+                Db.Inspections.Where(i => i.ScheduleId == s.ScheduleId).Select(i => (int?)i.InspectionId).FirstOrDefault(),
+                Db.Inspections.Where(i => i.ScheduleId == s.ScheduleId).Select(i => i.Outcome).FirstOrDefault());
 
         /// <summary>
         /// A tracked schedule the caller may change. Managers: anything in their department.
@@ -286,6 +294,9 @@ namespace cems_api.Controllers
                 cancelledAt = s.CancelledAt,
                 archived = s.IsArchived,
                 archivedAt = s.ArchivedAt,
+                isInspection = ScheduleNotifier.IsInspection(s),
+                inspectionId = row.InspectionId,
+                inspectionOutcome = row.InspectionOutcome,
             };
         }
     }

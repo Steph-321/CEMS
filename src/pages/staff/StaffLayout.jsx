@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import seal from '../../assets/campus-seal.png'
 import {
-  focusScheduleStorageKey,
   loadScheduleList,
   loadScheduleNotifications,
   markScheduleNotificationsRead,
@@ -115,8 +114,7 @@ function StaffLayout({ setPath, activePath, children }) {
     markNotificationRead(notification.id)
     setNotificationCenterOpen(false)
     if (notification.scheduleId) {
-      localStorage.setItem(focusScheduleStorageKey, notification.scheduleId)
-      navigate('/staff/calendar')
+      navigate(`/staff/calendar?schedule=${notification.scheduleId}`)
       window.dispatchEvent(new CustomEvent('cems-calendar-focus-schedule', {
         detail: { scheduleId: notification.scheduleId },
       }))

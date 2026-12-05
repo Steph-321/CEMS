@@ -19,3 +19,8 @@ export function formatDateTime(value) {
 export function departmentLabel(user) {
   return user.role === 'SuperAdmin' ? 'All departments' : user.departmentCode || '—'
 }
+
+/** The Staff role is shown as "Technician" everywhere people read it; the stored role name stays "Staff". */
+export function roleLabel(role) {
+  return role === 'Staff' ? 'Technician' : role
+}

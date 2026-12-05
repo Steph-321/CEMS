@@ -100,7 +100,7 @@ function ImportEquipment({ categories, departments, canChooseDepartment, saving,
           disabled={!rows.length || problemCount > 0 || saving}
           onClick={() => onSave(rows.map((row) => row.input))}
         >
-          {saving ? 'Saving…' : `Save ${rows.length || ''} asset${rows.length === 1 ? '' : 's'}`}
+          {saving ? 'Saving…' : `Save ${rows.length || ''} equipment item${rows.length === 1 ? '' : 's'}`}
         </button>
       </div>
     </>

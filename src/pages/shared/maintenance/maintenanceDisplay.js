@@ -28,17 +28,17 @@ export function daysSince(value) {
   return Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86400000))
 }
 
-/** Unassigned this many days or more counts as overdue: nobody has picked the repair up. */
+/** Default for "unassigned this many days or more is overdue"; the SuperAdmin changes it in Settings. */
 export const overdueAfterDays = 3
 
-export function isOverdue(request) {
-  return request.requestStatus === 'Unassigned' && daysSince(request.submittedAt) >= overdueAfterDays
+export function isOverdue(request, days = overdueAfterDays) {
+  return request.requestStatus === 'Unassigned' && daysSince(request.submittedAt) >= days
 }
 
 const openStatuses = ['Unassigned', 'Assigned', 'In Progress', 'For Review']
 
 /** Per-department counts for the SuperAdmin's overview; departments with no requests show zeros. */
-export function departmentSummary(departmentCodes, requests) {
+export function departmentSummary(departmentCodes, requests, days = overdueAfterDays) {
   return departmentCodes.map((code) => {
     const open = requests.filter((request) => request.departmentCode === code && openStatuses.includes(request.requestStatus))
     const unassigned = open.filter((request) => request.requestStatus === 'Unassigned')
@@ -46,7 +46,7 @@ export function departmentSummary(departmentCodes, requests) {
       code,
       open: open.length,
       unassigned: unassigned.length,
-      overdue: unassigned.filter(isOverdue).length,
+      overdue: unassigned.filter((request) => isOverdue(request, days)).length,
       forReview: open.filter((request) => request.requestStatus === 'For Review').length,
       oldestWaitDays: unassigned.length ? Math.max(...unassigned.map((request) => daysSince(request.submittedAt))) : null,
     }

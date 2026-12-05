@@ -24,6 +24,7 @@ namespace cems_api.Data
         public DbSet<Notification>           Notifications            { get; set; }
         public DbSet<DepreciationRecord>     DepreciationRecords      { get; set; }
         public DbSet<RetirementAssessment>   RetirementAssessments    { get; set; }
+        public DbSet<SystemSettings>         SystemSettings           { get; set; }
 
         // ── No-deletion rule ─────────────────────────────────────
         // Records are never deleted, only archived. Any code path that tries to delete
@@ -226,11 +227,17 @@ namespace cems_api.Data
                 e.Property(a => a.ActivityAt).IsRequired();
 
                 e.HasIndex(a => a.EquipmentId);
+                e.HasIndex(a => a.DepartmentId);
                 e.HasIndex(a => a.ActivityAt);
 
                 e.HasOne<Equipment>()
                  .WithMany()
                  .HasForeignKey(a => a.EquipmentId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne<Department>()
+                 .WithMany()
+                 .HasForeignKey(a => a.DepartmentId)
                  .OnDelete(DeleteBehavior.Restrict);
 
                 e.HasOne<Users>()
@@ -387,16 +394,33 @@ namespace cems_api.Data
                         "[InspectionType] IN ('Routine','Quarterly','Annual','Post-Repair','Pre-Retirement')");
                     t.HasCheckConstraint("CK_Inspection_Outcome",
                         "[Outcome] IS NULL OR [Outcome] IN ('Passed','Failed','Conditional','Pending')");
+                    t.HasCheckConstraint("CK_Inspection_ConditionFound",
+                        "[ConditionFound] IS NULL OR [ConditionFound] IN ('Good','Fair','Needs Repair','Unserviceable')");
                 });
 
                 e.HasKey(i => i.InspectionId);
                 e.Property(i => i.InspectionType).IsRequired().HasMaxLength(50);
                 e.Property(i => i.Outcome).HasMaxLength(40);
+                e.Property(i => i.ConditionFound).HasMaxLength(40);
+                e.Property(i => i.InspectionNotes).HasMaxLength(2000);
                 e.Property(i => i.PhotoUrl).HasMaxLength(500);
                 e.Property(i => i.CreatedAt).IsRequired();
 
                 e.HasIndex(i => i.EquipmentId);
                 e.HasIndex(i => i.InspectedAt);
+                // One recorded result per calendar appointment.
+                e.HasIndex(i => i.ScheduleId).IsUnique().HasFilter("[ScheduleId] IS NOT NULL");
+
+                // NoAction: schedules and requests are never deleted, and SQL Server allows one cascade path.
+                e.HasOne<EquipmentSchedule>()
+                 .WithMany()
+                 .HasForeignKey(i => i.ScheduleId)
+                 .OnDelete(DeleteBehavior.NoAction);
+
+                e.HasOne<MaintenanceRequest>()
+                 .WithMany()
+                 .HasForeignKey(i => i.FollowUpRequestId)
+                 .OnDelete(DeleteBehavior.NoAction);
 
                 e.HasOne<Equipment>()
                  .WithMany()
@@ -593,6 +617,29 @@ namespace cems_api.Data
                 new EquipmentCategory { CategoryId = 5, CategoryName = "Printing Equipment",     Description = "Printers and scanners." },
                 new EquipmentCategory { CategoryId = 6, CategoryName = "Storage Device",         Description = "External drives and flash drives." }
             );
+
+            // ════════════════════════════════════════════════════
+            // 16. SYSTEM SETTINGS (single row, SettingsId = 1)
+            // ════════════════════════════════════════════════════
+            modelBuilder.Entity<SystemSettings>(e =>
+            {
+                e.ToTable("SystemSettings", t =>
+                {
+                    t.HasCheckConstraint("CK_SystemSettings_SingleRow", "[SettingsId] = 1");
+                    t.HasCheckConstraint("CK_SystemSettings_RepairRatio", "[RepairRatioThreshold] > 0 AND [RepairRatioThreshold] <= 1");
+                    t.HasCheckConstraint("CK_SystemSettings_OverdueDays", "[UnassignedOverdueDays] BETWEEN 1 AND 30");
+                    t.HasCheckConstraint("CK_SystemSettings_ReminderDays", "[InspectionReminderDays] BETWEEN 2 AND 30");
+                    t.HasCheckConstraint("CK_SystemSettings_Quarterly", "[QuarterlyOccurrences] BETWEEN 2 AND 12");
+                });
+                e.HasKey(s => s.SettingsId);
+                e.Property(s => s.SettingsId).ValueGeneratedNever();
+                e.Property(s => s.RepairRatioThreshold).HasColumnType("decimal(4,2)");
+                e.HasOne<Users>()
+                 .WithMany()
+                 .HasForeignKey(s => s.UpdatedByUserId)
+                 .OnDelete(DeleteBehavior.NoAction);
+                e.HasData(new SystemSettings { SettingsId = 1 });
+            });
         }
     }
 }

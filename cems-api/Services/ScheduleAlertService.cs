@@ -5,7 +5,7 @@ namespace cems_api.Services
 {
     /// <summary>
     /// Every few minutes: marks past, unfinished inspections Overdue and notifies once, and sends one
-    /// reminder 7 days and one 24 hours before an inspection starts. Moves an Overdue inspection back to
+    /// reminder N days (System Settings) and one 24 hours before an inspection starts. Moves an Overdue inspection back to
     /// Scheduled when it was rescheduled to a future date.
     /// </summary>
     public class ScheduleAlertService(IServiceScopeFactory scopes, ILogger<ScheduleAlertService> logger) : BackgroundService
@@ -33,7 +33,8 @@ namespace cems_api.Services
         public static async Task RunOnceAsync(CemsDbContext db, DateTime now, CancellationToken cancellationToken = default)
         {
             var today = DateOnly.FromDateTime(now);
-            var horizon = today.AddDays(8);
+            var reminderDays = (await db.SystemSettings.AsNoTracking().Select(s => (int?)s.InspectionReminderDays).FirstOrDefaultAsync(cancellationToken)) ?? 7;
+            var horizon = today.AddDays(reminderDays + 1);
             var schedules = await db.EquipmentSchedules
                 .Where(s => !s.IsArchived && !Finished.Contains(s.ScheduleStatus) && s.ScheduleDate <= horizon)
                 .ToListAsync(cancellationToken);
@@ -51,7 +52,7 @@ namespace cems_api.Services
 
                 var startsAt = schedule.ScheduleDate.ToDateTime(schedule.StartTime);
                 if (startsAt <= now) continue;
-                foreach (var (label, offset) in new[] { ("7 days", TimeSpan.FromDays(7)), ("24 hours", TimeSpan.FromHours(24)) })
+                foreach (var (label, offset) in new[] { ($"{reminderDays} days", TimeSpan.FromDays(reminderDays)), ("24 hours", TimeSpan.FromHours(24)) })
                     if (now >= startsAt - offset)
                         await NotifyOnceAsync(db, schedule, $"Inspection in {label}",
                             $"{schedule.Title} is scheduled for {schedule.ScheduleDate:yyyy-MM-dd} at {schedule.StartTime:HH:mm}.");

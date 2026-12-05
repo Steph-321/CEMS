@@ -4,6 +4,7 @@ import { downloadReportPdf } from '../../../utils/reportPdf.js'
 import { toCsv } from '../../../utils/csv.js'
 import { formatDate, formatPeso, localToday } from '../equipment/equipmentForm.js'
 import { readSignedInUser } from '../users/userHelpers.js'
+import { loadSettings } from '../systemSettings.js'
 import { averageTurnaroundDays, depreciation, groupBy, repairRatioThreshold, retirementReasons } from './reportMath.js'
 
 const tabs = [
@@ -21,7 +22,7 @@ const localDate = (utc) => (utc ? new Date(utc).toLocaleDateString('en-US', { mo
  * Builds one report from the database rows: summary cards, a breakdown table, and the detail table.
  * The breakdown is per department when the SuperAdmin views all departments, otherwise per category / issue.
  */
-function buildReport(kind, data, perDepartment, asOf) {
+function buildReport(kind, data, perDepartment, asOf, threshold) {
   const { assets, requests } = data
   const groupKey = (fallback) => (row) => (perDepartment ? row.departmentCode : row[fallback])
   const groupLabel = (fallback) => (perDepartment ? 'DEPARTMENT' : fallback)
@@ -31,15 +32,15 @@ function buildReport(kind, data, perDepartment, asOf) {
   if (kind === 'inventory') {
     const count = (status) => assets.filter((asset) => asset.availabilityStatus === status).length
     return {
-      basis: 'Current snapshot of active (not archived) assets. The date range does not apply.',
+      basis: 'Current snapshot of active (not archived) equipment. The date range does not apply.',
       summary: [
-        ['Total assets', assets.length, `${formatPeso(sum(assets, (asset) => asset.acquisitionCost))} acquisition value`],
+        ['Total equipment', assets.length, `${formatPeso(sum(assets, (asset) => asset.acquisitionCost))} acquisition value`],
         ['Available', count('Available'), `${percent(count('Available'), assets.length)} ready for use`],
         ['Under maintenance', count('Under Maintenance'), 'Being repaired now'],
         ['Out of service', count('Out of Service'), `${count('Retired')} retired`],
       ],
       breakdown: {
-        headers: [groupLabel('CATEGORY'), 'ASSETS', 'AVAILABLE', 'UNDER MAINTENANCE', 'OUT OF SERVICE', 'ACQUISITION VALUE'],
+        headers: [groupLabel('CATEGORY'), 'EQUIPMENT', 'AVAILABLE', 'UNDER MAINTENANCE', 'OUT OF SERVICE', 'ACQUISITION VALUE'],
         rows: groupBy(assets, groupKey('category'), (items) => items).map(([key, items]) => [
           key, items.length,
           items.filter((asset) => asset.availabilityStatus === 'Available').length,
@@ -49,8 +50,8 @@ function buildReport(kind, data, perDepartment, asOf) {
         ]),
       },
       table: {
-        title: 'Asset register',
-        headers: ['ASSET CODE', 'NAME', ...deptHeader, 'CATEGORY', 'CONDITION', 'STATUS', 'ACQUIRED', 'COST', 'WARRANTY UNTIL'],
+        title: 'Equipment register',
+        headers: ['EQUIPMENT CODE', 'NAME', ...deptHeader, 'CATEGORY', 'CONDITION', 'STATUS', 'ACQUIRED', 'COST', 'WARRANTY UNTIL'],
         rows: assets.map((asset) => [asset.assetCode, asset.equipmentName, ...dept(asset), asset.category, asset.condition, asset.availabilityStatus, formatDate(asset.assetDate), formatPeso(asset.acquisitionCost), asset.warrantyExpiry ? formatDate(asset.warrantyExpiry) : '—']),
       },
     }
@@ -78,7 +79,7 @@ function buildReport(kind, data, perDepartment, asOf) {
       },
       table: {
         title: 'Maintenance requests',
-        headers: ['REQUEST', 'ASSET', ...deptHeader, 'ISSUE', 'SEVERITY', 'TECHNICIAN', 'SUBMITTED', 'CLOSED', 'COST', 'STATUS'],
+        headers: ['REQUEST', 'EQUIPMENT', ...deptHeader, 'ISSUE', 'SEVERITY', 'TECHNICIAN', 'SUBMITTED', 'CLOSED', 'COST', 'STATUS'],
         rows: requests.map((request) => [request.requestCode, `${request.assetCode} · ${request.equipmentName}`, ...dept(request), request.issueCategory, request.severity, request.technician || '—', localDate(request.submittedAt), localDate(request.closedAt), request.repairCost ? formatPeso(request.repairCost) : '—', request.requestStatus]),
       },
     }
@@ -86,21 +87,21 @@ function buildReport(kind, data, perDepartment, asOf) {
 
   if (kind === 'financial') {
     const rated = assets
-      .map((asset) => ({ ...asset, ratio: asset.acquisitionCost > 0 ? asset.repairCost / asset.acquisitionCost : 0, reasons: retirementReasons(asset, asOf) }))
+      .map((asset) => ({ ...asset, ratio: asset.acquisitionCost > 0 ? asset.repairCost / asset.acquisitionCost : 0, reasons: retirementReasons(asset, asOf, threshold) }))
       .sort((a, b) => b.reasons.length - a.reasons.length || b.ratio - a.ratio)
     const flagged = rated.filter((asset) => asset.reasons.length)
     const purchase = sum(assets, (asset) => asset.acquisitionCost)
     const repairs = sum(assets, (asset) => asset.repairCost)
     return {
-      basis: `Lifetime repair cost against purchase cost. An asset is flagged when repairs reach ${repairRatioThreshold * 100}% of its cost, it is past its useful life, or it is unserviceable. A flag recommends an assessment; it is not a disposal decision.`,
+      basis: `Lifetime repair cost against purchase cost. Equipment is flagged when repairs reach ${Math.round(threshold * 100)}% of its cost, it is past its useful life, or it is unserviceable. A flag recommends an assessment; it is not a disposal decision.`,
       summary: [
-        ['Purchase cost', formatPeso(purchase), `${assets.length} active assets`],
+        ['Purchase cost', formatPeso(purchase), `${assets.length} active equipment`],
         ['Lifetime repair cost', formatPeso(repairs), 'Approved repairs only'],
-        ['Repair-to-cost ratio', percent(repairs, purchase), 'All assets combined'],
+        ['Repair-to-cost ratio', percent(repairs, purchase), 'All equipment combined'],
         ['Flagged for assessment', flagged.length, 'See recommendations below'],
       ],
       breakdown: {
-        headers: [groupLabel('CATEGORY'), 'ASSETS', 'PURCHASE COST', 'REPAIR COST', 'RATIO', 'FLAGGED'],
+        headers: [groupLabel('CATEGORY'), 'EQUIPMENT', 'PURCHASE COST', 'REPAIR COST', 'RATIO', 'FLAGGED'],
         rows: groupBy(rated, groupKey('category'), (items) => items).map(([key, items]) => {
           const itemsPurchase = sum(items, (asset) => asset.acquisitionCost)
           const itemsRepairs = sum(items, (asset) => asset.repairCost)
@@ -108,8 +109,8 @@ function buildReport(kind, data, perDepartment, asOf) {
         }),
       },
       table: {
-        title: 'Asset-level analysis',
-        headers: ['ASSET CODE', 'NAME', ...deptHeader, 'PURCHASE COST', 'REPAIR COST', 'REPAIRS', 'RATIO', 'RECOMMENDATION'],
+        title: 'Per-equipment analysis',
+        headers: ['EQUIPMENT CODE', 'NAME', ...deptHeader, 'PURCHASE COST', 'REPAIR COST', 'REPAIRS', 'RATIO', 'RECOMMENDATION'],
         rows: rated.map((asset) => [asset.assetCode, asset.equipmentName, ...dept(asset), formatPeso(asset.acquisitionCost), formatPeso(asset.repairCost), asset.repairCount, percent(asset.repairCost, asset.acquisitionCost), asset.reasons.length ? `Assess for retirement: ${asset.reasons.join('; ')}` : 'Keep in service']),
       },
     }
@@ -118,20 +119,20 @@ function buildReport(kind, data, perDepartment, asOf) {
   const rows = assets.map((asset) => ({ ...asset, value: depreciation(asset, asOf) }))
   const computed = rows.filter((asset) => asset.value)
   return {
-    basis: `Straight-line, as of ${formatDate(asOf)} (the end date): (cost − residual value) ÷ useful life, by whole months. Assets without a useful life cannot be depreciated; add it in Asset Inventory.`,
+    basis: `Straight-line, as of ${formatDate(asOf)} (the end date): (cost − residual value) ÷ useful life, by whole months. Equipment without a useful life cannot be depreciated; add it in Asset Inventory.`,
     summary: [
-      ['Original cost', formatPeso(sum(computed, (asset) => asset.acquisitionCost)), `${computed.length} assets calculated`],
+      ['Original cost', formatPeso(sum(computed, (asset) => asset.acquisitionCost)), `${computed.length} equipment calculated`],
       ['Accumulated depreciation', formatPeso(sum(computed, (asset) => asset.value.accumulated)), `As of ${formatDate(asOf)}`],
       ['Book value', formatPeso(sum(computed, (asset) => asset.value.bookValue)), `${computed.filter((asset) => asset.value.fullyDepreciated).length} fully depreciated`],
       ['Missing useful life', rows.length - computed.length, 'Not included in totals'],
     ],
     breakdown: {
-      headers: [groupLabel('CATEGORY'), 'ASSETS', 'ORIGINAL COST', 'ANNUAL CHARGE', 'ACCUMULATED', 'BOOK VALUE'],
+      headers: [groupLabel('CATEGORY'), 'EQUIPMENT', 'ORIGINAL COST', 'ANNUAL CHARGE', 'ACCUMULATED', 'BOOK VALUE'],
       rows: groupBy(computed, groupKey('category'), (items) => items).map(([key, items]) => [key, items.length, formatPeso(sum(items, (asset) => asset.acquisitionCost)), formatPeso(sum(items, (asset) => asset.value.annual)), formatPeso(sum(items, (asset) => asset.value.accumulated)), formatPeso(sum(items, (asset) => asset.value.bookValue))]),
     },
     table: {
       title: 'Depreciation schedule',
-      headers: ['ASSET CODE', 'NAME', ...deptHeader, 'ACQUIRED', 'COST', 'USEFUL LIFE', 'RESIDUAL', 'ANNUAL CHARGE', 'ACCUMULATED', 'BOOK VALUE'],
+      headers: ['EQUIPMENT CODE', 'NAME', ...deptHeader, 'ACQUIRED', 'COST', 'USEFUL LIFE', 'RESIDUAL', 'ANNUAL CHARGE', 'ACCUMULATED', 'BOOK VALUE'],
       rows: rows.map((asset) => [asset.assetCode, asset.equipmentName, ...dept(asset), formatDate(asset.assetDate), formatPeso(asset.acquisitionCost), asset.usefulLifeYears ? `${asset.usefulLifeYears} yrs` : 'Not set', formatPeso(asset.residualValue ?? 0), ...(asset.value ? [formatPeso(asset.value.annual), formatPeso(asset.value.accumulated), formatPeso(asset.value.bookValue)] : ['—', '—', '—'])]),
     },
   }
@@ -161,6 +162,13 @@ function Reports({ Layout, setPath }) {
   const [to, setTo] = useState(today)
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [threshold, setThreshold] = useState(repairRatioThreshold)
+
+  useEffect(() => {
+    let cancelled = false
+    loadSettings().then((settings) => { if (!cancelled) setThreshold(settings.repairRatioPercent / 100) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     if (!from || !to) return undefined
@@ -176,7 +184,7 @@ function Reports({ Layout, setPath }) {
     ? (data?.departments.find((department) => String(department.departmentId) === departmentId)?.code || 'All departments')
     : (data?.departments[0]?.code || 'Your department')
   const perDepartment = isSuperAdmin && !departmentId
-  const report = useMemo(() => (data ? buildReport(tab, data, perDepartment, to) : null), [data, tab, perDepartment, to])
+  const report = useMemo(() => (data ? buildReport(tab, data, perDepartment, to, threshold) : null), [data, tab, perDepartment, to, threshold])
   const tabName = tabs.find(([id]) => id === tab)[1]
   const fileBase = `CEMS-${tabName.replace(/\W+/g, '-')}-${scopeName.replace(/\W+/g, '-')}-${to}`
   const periodText = `${formatDate(from)} – ${formatDate(to)}`
@@ -203,7 +211,7 @@ function Reports({ Layout, setPath }) {
       summary: report.summary.map(([label, value, caption]) => [label, String(value), caption]),
       tables: [
         { title: `By ${report.breakdown.headers[0].toLowerCase()}`, ...report.breakdown, empty: 'Nothing to summarize yet.' },
-        { title: report.table.title, caption: `${report.table.rows.length} rows`, ...report.table, empty: tab === 'maintenance' ? 'No maintenance requests in this date range.' : 'No active assets yet.' },
+        { title: report.table.title, caption: `${report.table.rows.length} rows`, ...report.table, empty: tab === 'maintenance' ? 'No maintenance requests in this date range.' : 'No active equipment yet.' },
       ],
     })
   }
@@ -254,7 +262,7 @@ function Reports({ Layout, setPath }) {
           </section>
           <section className="admin-panel">
             <div className="panel-heading"><div><h2>{report.table.title}</h2><p>{report.table.rows.length} rows</p></div></div>
-            <Table {...report.table} empty={tab === 'maintenance' ? 'No maintenance requests in this date range.' : 'No active assets yet.'} />
+            <Table {...report.table} empty={tab === 'maintenance' ? 'No maintenance requests in this date range.' : 'No active equipment yet.'} />
           </section>
         </>
       )}

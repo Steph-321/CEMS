@@ -19,6 +19,7 @@ assert.deepEqual(retirementReasons({ ...laptop, repairCost: 25000 }, '2026-01-01
 assert.deepEqual(retirementReasons(laptop, '2030-01-01'), ['Past useful life'])
 assert.deepEqual(retirementReasons({ ...laptop, availabilityStatus: 'Out of Service' }, '2026-01-01'), ['Unserviceable'])
 assert.deepEqual(retirementReasons(laptop, '2026-01-01'), [])
+assert.deepEqual(retirementReasons({ ...laptop, repairCost: 15000 }, '2026-01-01', 0.3), ['Repairs at 30% of cost'], 'the Settings threshold replaces 50%')
 
 assert.equal(averageTurnaroundDays([
   { submittedAt: '2026-01-01T00:00:00Z', closedAt: '2026-01-03T00:00:00Z' },
