@@ -5608,6 +5608,88 @@
   }
 }
 
+.staff-dashboard-stage,
+.staff-dashboard-stage > .staff-dashboard,
+.staff-dashboard-stage .staff-notifications,
+.staff-dashboard-stage .staff-notifications > *,
+.staff-dashboard-stage .staff-inventory-page,
+.staff-dashboard-stage .staff-schedule-page,
+.staff-dashboard-stage .staff-scan-form,
+.staff-dashboard-stage .staff-scan-report {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.staff-dashboard-stage .staff-dashboard-health,
+.staff-dashboard-stage .staff-dashboard-activity {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.staff-dashboard-stage .staff-notifications {
+  grid-auto-rows: max-content;
+}
+
+.staff-dashboard-stage .staff-dashboard-widget-heading {
+  min-height: 24px;
+  align-items: flex-start;
+  padding-top: 2px;
+}
+
+.staff-dashboard-stage .staff-inventory-stats {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: 8px;
+  padding-right: 2px;
+  padding-left: 2px;
+}
+
+.staff-dashboard-stage .staff-inventory-stat {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+.staff-dashboard-stage .staff-bottom-nav .staff-nav-add {
+  display: flex !important;
+  visibility: visible;
+  opacity: 1;
+  position: relative;
+  z-index: 31;
+}
+
+@media (max-width: 680px) {
+  .staff-dashboard-stage .staff-bottom-nav {
+    z-index: 30;
+    max-width: 100%;
+    overflow: visible;
+  }
+
+  .staff-dashboard-stage .staff-bottom-nav .staff-nav-add {
+    bottom: 24px;
+  }
+
+  .staff-dashboard-stage .staff-health-breakdown,
+  .staff-dashboard-stage .staff-activity-timeline,
+  .staff-dashboard-stage .staff-dashboard-activity-empty {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .staff-dashboard-stage .staff-health-breakdown button,
+  .staff-dashboard-stage .staff-activity-item {
+    min-height: 42px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+}
+
 @media (max-width: 380px) {
   .staff-schedule-calendar-toolbar {
     padding: 10px;
@@ -10462,8 +10544,344 @@ color: #fff;
 /* Photos attached to reports, repairs and inspections. */
 .stored-photo { display: block; max-width: min(100%, 360px); max-height: 280px; margin-top: 8px; border-radius: 8px; border: 1px solid #dfe5ec; object-fit: contain; background: #f6f8fa; }
 
+/* Staff shell spacing: preserve all content and behavior while giving each area more room. */
+.staff-notifications {
+  display: grid;
+  align-content: start;
+  gap: 26px;
+}
+
+.staff-notice-section,
+.staff-dashboard-health,
+.staff-dashboard-activity {
+  margin-top: 0;
+}
+
+.staff-report-metrics {
+  gap: 16px;
+  margin-top: 0;
+}
+
+.staff-report-metric {
+  padding: 16px;
+}
+
+@media (min-width: 681px) {
+  .staff-dashboard {
+    grid-template-columns: 270px minmax(0, 1fr);
+    grid-template-rows: 88px minmax(0, 1fr);
+  }
+
+  .staff-dashboard-header {
+    height: 88px;
+    padding-right: clamp(36px, 6vw, 96px);
+    padding-left: clamp(36px, 6vw, 96px);
+  }
+
+  .staff-bottom-nav {
+    gap: 14px;
+    padding: 36px 20px;
+  }
+
+  .staff-bottom-nav .staff-sidebar-brand {
+    min-height: 88px;
+    margin-bottom: 18px;
+    padding: 16px;
+  }
+
+  .staff-bottom-nav button,
+  .staff-bottom-nav .staff-nav-add {
+    height: 56px;
+    gap: 16px;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .staff-notifications {
+    min-height: calc(100vh - 88px);
+    gap: 34px;
+    padding: 48px clamp(36px, 6vw, 96px) 72px;
+  }
+
+  .staff-dashboard-stage .staff-welcome-card {
+    gap: 18px;
+    padding: 32px 30px 28px;
+  }
+
+  .staff-welcome-stats {
+    gap: 14px;
+  }
+
+  .staff-welcome-stats button {
+    padding: 16px;
+  }
+
+  .staff-dashboard-health,
+  .staff-dashboard-activity {
+    padding: 24px;
+  }
+}
+
 /* Inspection result block inside the calendar's event drawer. */
 .inspection-result-panel { display: grid; gap: 12px; margin-top: 16px; padding: 14px; border: 1px solid #dfe5ec; border-radius: 10px; background: #f8fafc; }
 .inspection-result-panel > strong { font-size: 14px; color: #25344a; }
 
 .checkbox-label { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Calm staff visual treatment: preserve the existing structure and controls. */
+.staff-dashboard-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #edf2f7;
+}
+
+.staff-dashboard-stage::before,
+.staff-dashboard-stage::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+}
+
+.staff-dashboard-stage::before {
+  background:
+    radial-gradient(ellipse at 82% 8%, rgba(190, 55, 70, .15), transparent 30%),
+    radial-gradient(ellipse at 6% 92%, rgba(205, 95, 105, .09), transparent 28%),
+    linear-gradient(125deg, rgba(148, 163, 184, .14), transparent 38%, rgba(226, 232, 240, .58));
+}
+
+.staff-dashboard-stage::after {
+  opacity: .34;
+  background-image:
+    linear-gradient(135deg, transparent 48.5%, rgba(127, 29, 29, .12) 48.8%, transparent 49.2%),
+    linear-gradient(45deg, transparent 48.5%, rgba(127, 29, 29, .09) 48.8%, transparent 49.2%),
+    linear-gradient(135deg, transparent 66%, rgba(71, 85, 105, .08) 66.3%, transparent 66.7%);
+  background-position: 0 0, 100% 100%, 100% 0;
+  background-size: 300px 300px, 360px 360px, 420px 420px;
+  background-repeat: no-repeat;
+}
+
+.staff-dashboard-stage > .staff-dashboard {
+  z-index: 1;
+}
+
+.staff-dashboard-stage .staff-dashboard-header,
+.staff-dashboard-stage .staff-bottom-nav {
+  border-color: rgba(15, 23, 42, .08);
+  background: rgba(248, 250, 252, .82);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* Let the mist, glow, and wireframe layer remain visible around the content. */
+.staff-dashboard-stage > .staff-dashboard,
+.staff-dashboard-stage .staff-notifications {
+  background: transparent;
+}
+
+@media (min-width: 681px) {
+  .staff-dashboard-stage .staff-dashboard {
+    grid-template-columns: 230px minmax(0, 1fr);
+    grid-template-rows: 76px minmax(0, 1fr);
+  }
+
+  .staff-dashboard-stage .staff-dashboard-header {
+    height: 76px;
+    padding-right: clamp(28px, 5vw, 64px);
+    padding-left: clamp(28px, 5vw, 64px);
+  }
+
+  .staff-dashboard-stage .staff-notifications {
+    min-height: calc(100vh - 76px);
+    padding: 34px clamp(32px, 5vw, 64px) 48px;
+  }
+
+  .staff-dashboard-stage .staff-bottom-nav {
+    padding: 30px 18px;
+  }
+}
+
+.staff-dashboard-stage .staff-dashboard-header {
+  box-shadow: 0 4px 18px rgba(15, 23, 42, .04);
+}
+
+.staff-dashboard-stage .staff-welcome-card {
+  box-shadow: 0 18px 38px rgba(15, 23, 42, .12);
+}
+
+.staff-dashboard-stage .staff-report-metric,
+.staff-dashboard-stage .staff-notice-empty,
+.staff-dashboard-stage .staff-dashboard-health,
+.staff-dashboard-stage .staff-dashboard-activity,
+.staff-dashboard-stage .staff-inventory-hero,
+.staff-dashboard-stage .staff-inventory-empty,
+.staff-dashboard-stage .staff-schedule-calendar,
+.staff-dashboard-stage .staff-schedule-selected-agenda,
+.staff-dashboard-stage .staff-schedule-empty,
+.staff-dashboard-stage .staff-report-card,
+.staff-dashboard-stage .staff-profile-card,
+.staff-dashboard-stage .staff-scan-report,
+.staff-dashboard-stage .staff-scan-asset-card {
+  border: 1px solid rgba(15, 23, 42, .08);
+  background: rgba(255, 255, 255, .88);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .07);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.staff-dashboard-stage .staff-notice-empty {
+  border-style: solid;
+}
+
+.staff-dashboard-stage .staff-empty-icon,
+.staff-dashboard-stage .staff-schedule-empty-icon {
+  border: 1px solid rgba(127, 29, 29, .12);
+  background: linear-gradient(145deg, rgba(255, 245, 246, .95), rgba(232, 238, 246, .9));
+  box-shadow: 0 6px 14px rgba(15, 23, 42, .07);
+  color: #9f3442;
+}
+
+.staff-dashboard-stage .staff-notice-empty strong,
+.staff-dashboard-stage .staff-empty-card strong,
+.staff-dashboard-stage .staff-schedule-empty strong {
+  color: #1e293b;
+}
+
+.staff-dashboard-stage .staff-notice-empty p,
+.staff-dashboard-stage .staff-empty-card p,
+.staff-dashboard-stage .staff-schedule-empty > span:last-child {
+  color: #526075;
+}
+
+.staff-dashboard-stage input,
+.staff-dashboard-stage select,
+.staff-dashboard-stage textarea {
+  border-color: rgba(15, 23, 42, .1);
+  background: rgba(255, 255, 255, .78);
+  color: #1e293b;
+}
+
+.staff-dashboard-stage input::placeholder,
+.staff-dashboard-stage textarea::placeholder {
+  color: #718096;
+}
+
+/* Final flagship polish: quiet highlights, intentional empty states, and narrow-screen safety. */
+.staff-dashboard-stage .staff-report-metric,
+.staff-dashboard-stage .staff-notice-empty,
+.staff-dashboard-stage .staff-dashboard-health,
+.staff-dashboard-stage .staff-dashboard-activity,
+.staff-dashboard-stage .staff-inventory-hero,
+.staff-dashboard-stage .staff-inventory-empty,
+.staff-dashboard-stage .staff-schedule-calendar,
+.staff-dashboard-stage .staff-schedule-selected-agenda,
+.staff-dashboard-stage .staff-schedule-empty,
+.staff-dashboard-stage .staff-report-card,
+.staff-dashboard-stage .staff-profile-card,
+.staff-dashboard-stage .staff-scan-report,
+.staff-dashboard-stage .staff-scan-asset-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .86),
+    0 8px 18px rgba(15, 23, 42, .045),
+    0 18px 34px rgba(15, 23, 42, .055);
+}
+
+.staff-dashboard-stage .staff-notice-empty,
+.staff-dashboard-stage .staff-inventory-empty,
+.staff-dashboard-stage .staff-schedule-empty {
+  background-image: radial-gradient(rgba(71, 85, 105, .1) .7px, transparent .7px);
+  background-size: 16px 16px;
+}
+
+.staff-dashboard-stage .staff-welcome-card {
+  background:
+    radial-gradient(circle at 88% 18%, rgba(190, 55, 70, .28), transparent 36%),
+    linear-gradient(135deg, #11263e 0%, #1d3852 52%, #294967 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .16),
+    0 12px 26px rgba(15, 23, 42, .16),
+    0 24px 44px rgba(15, 23, 42, .08);
+}
+
+.staff-dashboard-stage .staff-scan-camera-stage {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -20px 48px rgba(2, 12, 27, .2);
+}
+
+@media (max-width: 680px) {
+  .staff-dashboard-stage,
+  .staff-dashboard-stage > .staff-dashboard,
+  .staff-dashboard-stage .staff-notifications {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    box-sizing: border-box;
+  }
+
+  .staff-dashboard-stage .staff-dashboard-header {
+    height: 72px;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .staff-dashboard-stage .staff-notifications {
+    gap: 22px;
+    padding: 24px 16px 112px;
+  }
+
+  .staff-dashboard-stage .staff-welcome-card {
+    gap: 18px;
+    padding: 24px 20px 22px;
+    border-radius: 18px;
+  }
+
+  .staff-dashboard-stage .staff-welcome-stats,
+  .staff-dashboard-stage .staff-report-metrics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .staff-dashboard-stage .staff-welcome-stats button,
+  .staff-dashboard-stage .staff-report-metric {
+    min-width: 0;
+  }
+
+  .staff-dashboard-stage .staff-view-heading {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .staff-dashboard-stage .staff-inventory-hero {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .staff-dashboard-stage .staff-schedule-layout,
+  .staff-dashboard-stage .staff-scan-camera-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .staff-dashboard-stage .staff-schedule-category-filters {
+    flex-wrap: wrap;
+  }
+
+  .staff-dashboard-stage .staff-scan-camera-card {
+    gap: 14px;
+    padding: 12px;
+  }
+
+  .staff-dashboard-stage .staff-scan-camera-copy {
+    padding: 8px 4px 4px;
+  }
+
+  .staff-dashboard-stage .staff-notice-empty,
+  .staff-dashboard-stage .staff-inventory-empty,
+  .staff-dashboard-stage .staff-schedule-empty {
+    min-width: 0;
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+}
