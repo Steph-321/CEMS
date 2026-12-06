@@ -42,27 +42,27 @@ function Dashboard({ Layout, setPath, basePath }) {
   }
 
   const { assets, openRequests } = data
-  const openTotal = openRequests.unassigned + openRequests.assigned + openRequests.inProgress
+  const openTotal = openRequests.unassigned + openRequests.assigned + openRequests.inProgress + openRequests.forReview
   const highestCost = Math.max(...data.monthlyRepairCosts.map((month) => month.total), 0)
   const departmentsWithoutAdmin = (data.departments || []).filter((department) => department.isActive && department.administrators === 0)
-  const nothingToDo = !openRequests.unassigned && !data.warrantyExpiringCount && !departmentsWithoutAdmin.length
+  const nothingToDo = !openRequests.unassigned && !openRequests.forReview && !data.overdueInspections && !data.warrantyExpiringCount && !departmentsWithoutAdmin.length
 
   return (
     <Layout setPath={setPath} active="dashboard" {...layoutProps}>
       <div className="dashboard-page">
         <div className="stat-grid dashboard-kpis">
-          <article><div><span>Total Assets</span><strong>{assets.total}</strong><small>{formatPeso(assets.acquisitionValue)} acquisition value</small></div></article>
-          <article><div><span>Available</span><strong>{assets.available}</strong><small>{percent(assets.available, assets.total)} of assets ready for use</small></div></article>
+          <article><div><span>Total Equipment</span><strong>{assets.total}</strong><small>{formatPeso(assets.acquisitionValue)} acquisition value</small></div></article>
+          <article><div><span>Available</span><strong>{assets.available}</strong><small>{percent(assets.available, assets.total)} of equipment ready for use</small></div></article>
           <article><div><span>Under Maintenance</span><strong>{assets.underMaintenance}</strong><small>{assets.outOfService} out of service</small></div></article>
           <article><div><span>Open Maintenance Requests</span><strong>{openTotal}</strong><small className={openRequests.unassigned ? 'trend-warning' : undefined}>{openRequests.unassigned} waiting to be assigned</small></div></article>
         </div>
 
         {isSuperAdmin && (
           <section className="admin-panel dashboard-departments">
-            <div className="panel-heading"><div><h2>Departments</h2><p>Active assets and open work per department</p></div><button onClick={() => navigate(`${basePath}/departments`)}>Manage</button></div>
+            <div className="panel-heading"><div><h2>Departments</h2><p>Active equipment and open work per department</p></div><button onClick={() => navigate(`${basePath}/departments`)}>Manage</button></div>
             <div className="data-table">
               <table>
-                <thead><tr><th>DEPARTMENT</th><th>ASSETS</th><th>UNDER MAINTENANCE</th><th>OPEN REQUESTS</th><th>ADMINISTRATORS</th></tr></thead>
+                <thead><tr><th>DEPARTMENT</th><th>EQUIPMENT</th><th>UNDER MAINTENANCE</th><th>OPEN REQUESTS</th><th>ADMINISTRATORS</th></tr></thead>
                 <tbody>{data.departments.map((department) => (
                   <tr key={department.departmentId}>
                     <td><strong>{department.code}</strong> <small>{department.name}</small>{!department.isActive && <small> · Inactive</small>}</td>
@@ -93,7 +93,7 @@ function Dashboard({ Layout, setPath, basePath }) {
               )}
             </section>
             <section className="admin-panel">
-              <div className="panel-heading"><div><h2>Recent Activity</h2><p>Latest equipment changes</p></div><button onClick={() => navigate(`${basePath}/equipment`)}>Asset Inventory</button></div>
+              <div className="panel-heading"><div><h2>Recent Activity</h2><p>Latest equipment changes</p></div><button onClick={() => navigate(`${basePath}/equipment`)}>Equipment Inventory</button></div>
               {data.recentActivity.length === 0 ? (
                 <p className="empty-state">No activity yet.</p>
               ) : (
@@ -112,8 +112,18 @@ function Dashboard({ Layout, setPath, basePath }) {
               <div className="panel-heading"><div><h2>Needs Attention</h2></div></div>
               {nothingToDo && <p className="form-note">Nothing needs attention right now.</p>}
               {openRequests.unassigned > 0 && (
-                <button className="action-notice" onClick={() => navigate(`${basePath}/maintenance`)}>
-                  <span>⚒</span><div><strong>{openRequests.unassigned} unassigned maintenance request{openRequests.unassigned === 1 ? '' : 's'}</strong><small>Assign staff to start the repair</small></div><b>›</b>
+                <button className="action-notice" onClick={() => navigate(`${basePath}/maintenance?tab=Unassigned`)}>
+                  <span>⚒</span><div><strong>{openRequests.unassigned} unassigned maintenance request{openRequests.unassigned === 1 ? '' : 's'}</strong><small>Assign a technician to start the repair</small></div><b>›</b>
+                </button>
+              )}
+              {openRequests.forReview > 0 && (
+                <button className="action-notice" onClick={() => navigate(`${basePath}/maintenance?tab=For%20review`)}>
+                  <span>✓</span><div><strong>{openRequests.forReview} repair{openRequests.forReview === 1 ? '' : 's'} waiting for review</strong><small>{isSuperAdmin ? 'The department Administrator approves or returns them' : 'Approve or return the repair report to close the request'}</small></div><b>›</b>
+                </button>
+              )}
+              {data.overdueInspections > 0 && (
+                <button className="action-notice" onClick={() => navigate(`${basePath}/inspections`)}>
+                  <span>⏱</span><div><strong>{data.overdueInspections} overdue inspection{data.overdueInspections === 1 ? '' : 's'}</strong><small>The scheduled date passed without a recorded result</small></div><b>›</b>
                 </button>
               )}
               {data.warrantyExpiringCount > 0 && (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../../api/client.js'
-import { generateTemporaryPassword } from '../../SuperAdmin/temporaryPassword.js'
-import { readSignedInUser } from './userHelpers.js'
+import { generateTemporaryPassword } from './temporaryPassword.js'
+import { readSignedInUser, roleLabel } from './userHelpers.js'
 
 /**
  * Creates an account in the database.
@@ -69,8 +69,8 @@ function AddUser({ Layout, setPath, basePath }) {
     <Layout
       setPath={setPath}
       active="users"
-      title={isSuperAdmin ? 'Add New User' : 'Add New Staff'}
-      subtitle={isSuperAdmin ? 'Create an Administrator or Staff account' : 'Create a Staff account for your department'}
+      title={isSuperAdmin ? 'Add New User' : 'Add New Technician'}
+      subtitle={isSuperAdmin ? 'Create an Administrator or Technician account' : 'Create a Technician account for your department'}
       onBack={() => navigate(`${basePath}/users`)}
     >
       <section className="admin-panel">
@@ -78,7 +78,7 @@ function AddUser({ Layout, setPath, basePath }) {
         {created ? (
           <>
             <div className="info-callout success-callout" role="status">
-              <strong>{created.fullName}</strong> ({created.role}, {created.departmentCode}) can now sign in.
+              <strong>{created.fullName}</strong> ({roleLabel(created.role)}, {created.departmentCode}) can now sign in.
               Give them these details privately. The password is shown only once.
             </div>
             <div className="detail-pairs">
@@ -101,14 +101,14 @@ function AddUser({ Layout, setPath, basePath }) {
                   <label>Email Address *<input type="email" value={form.email} onChange={set('email')} maxLength={150} placeholder="name@ctu.edu.ph" required /></label>
                   {isSuperAdmin ? (
                     <>
-                      <label>Role *<select value={form.role} onChange={set('role')} required><option>Staff</option><option>Administrator</option></select></label>
+                      <label>Role *<select value={form.role} onChange={set('role')} required><option value="Staff">Technician</option><option>Administrator</option></select></label>
                       <label>Department *<select value={form.departmentId} onChange={set('departmentId')} required>
                         <option value="">Select department</option>
                         {departments.map((item) => <option key={item.departmentId} value={item.departmentId}>{item.code} — {item.name}</option>)}
                       </select></label>
                     </>
                   ) : (
-                    <label>Role and department<input value={`Staff · ${ownDepartment ? `${ownDepartment.code} — ${ownDepartment.name}` : 'your department'}`} readOnly tabIndex={-1} /></label>
+                    <label>Role and department<input value={`Technician · ${ownDepartment ? `${ownDepartment.code} — ${ownDepartment.name}` : 'your department'}`} readOnly tabIndex={-1} /></label>
                   )}
                 </div>
                 <div className="subpanel">
@@ -122,7 +122,7 @@ function AddUser({ Layout, setPath, basePath }) {
               <p className="form-note">
                 {isSuperAdmin
                   ? 'The first Administrator of a department is recorded as its department head if none is set.'
-                  : 'Staff you create appear in your user list. Only you and the SuperAdmin can manage them.'}
+                  : 'Technicians you create appear in your user list with the rest of your department.'}
               </p>
               <div className="form-actions">
                 <button type="button" className="secondary-action" onClick={() => navigate(`${basePath}/users`)}>Cancel</button>

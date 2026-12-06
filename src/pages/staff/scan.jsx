@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PhotoInput } from '../shared/Photo.jsx'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import { useStaffData } from './useStaffData.js'
 import { STATUS_CONFIG } from './staffStatusConfig.js'
@@ -42,6 +43,7 @@ function Scan({ setPath }) {
   const [severity, setSeverity] = useState('Medium')
   const [description, setDescription] = useState('')
   const [additionalDetails, setAdditionalDetails] = useState('')
+  const [photoFileName, setPhotoFileName] = useState('')
   const [additionalOpen, setAdditionalOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [reportError, setReportError] = useState('')
@@ -141,7 +143,7 @@ function Scan({ setPath }) {
   const startCamera = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraState('error')
-      setCameraMessage('Camera access requires HTTPS or localhost. Open this site securely, or use manual asset lookup.')
+      setCameraMessage('Camera access requires HTTPS or localhost. Open this site securely, or use manual equipment lookup.')
       return
     }
 
@@ -174,7 +176,7 @@ function Scan({ setPath }) {
             callbackControls?.stop()
             scannerControlsRef.current = null
             setCameraState('error')
-            setCameraMessage('QR scanning stopped unexpectedly. Try again or use manual asset lookup.')
+            setCameraMessage('QR scanning stopped unexpectedly. Try again or use manual equipment lookup.')
           }
         },
       )
@@ -193,9 +195,9 @@ function Scan({ setPath }) {
       scannerControlsRef.current = null
       setCameraState('error')
       if (error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError')) {
-        setCameraMessage('Camera access was denied. Allow camera access in your browser settings, or use manual asset lookup.')
+        setCameraMessage('Camera access was denied. Allow camera access in your browser settings, or use manual equipment lookup.')
       } else if (error instanceof Error && error.name === 'NotFoundError') {
-        setCameraMessage('No camera was found. Use manual asset lookup instead.')
+        setCameraMessage('No camera was found. Use manual equipment lookup instead.')
       } else if (error instanceof Error && error.name === 'NotReadableError') {
         setCameraMessage('Your camera is already in use by another app. Close it and try again.')
       } else {
@@ -216,7 +218,7 @@ function Scan({ setPath }) {
     event.preventDefault()
     const query = assetTag.trim()
     if (!query) {
-      setLookupMessage('Enter an asset ID or serial number to search.')
+      setLookupMessage('Enter an equipment ID or serial number to search.')
       return
     }
 
@@ -225,7 +227,7 @@ function Scan({ setPath }) {
     setAssetTag(match?.id || query)
     setLookupMessage(match
       ? `${match.name} found in ${match.location}.`
-      : `No item matches “${query}” in your department. Check the asset ID or serial number.`)
+      : `No item matches “${query}” in your department. Check the equipment ID or serial number.`)
     setReportError('')
     setSuggestionsOpen(false)
   }
@@ -265,6 +267,7 @@ function Scan({ setPath }) {
         assetId: asset?.id || assetTag,
         issue,
         severity,
+        photoFileName,
         description: [description.trim(), additionalDetails.trim()].filter(Boolean).join('\n\n'),
       })
       navigate(`/staff/notifications/${ticket.id}`)
@@ -290,7 +293,7 @@ function Scan({ setPath }) {
       activePath="scan"
     >
       <div className="staff-view-heading">
-        <div><h1>Scan equipment</h1><p>Scan a label or type an asset ID to see the item.</p></div>
+        <div><h1>Scan equipment</h1><p>Scan a label or type an equipment ID to see the item.</p></div>
       </div>
 
       <section className="staff-scan-camera-card" aria-label="QR code scanner">
@@ -331,7 +334,7 @@ function Scan({ setPath }) {
       </section>
 
       <form className="staff-report-form staff-scan-form" onSubmit={lookupAsset}>
-        <label>Find by asset ID or serial number
+        <label>Find by equipment ID or serial number
           <div
             className="staff-scan-lookup-wrap"
             onBlur={(event) => {
@@ -352,7 +355,7 @@ function Scan({ setPath }) {
                   setSuggestionsOpen(true)
                 }}
                 placeholder="e.g. AST-001 or serial number"
-                aria-label="Asset ID or serial number"
+                aria-label="Equipment ID or serial number"
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={suggestionsOpen && serialSuggestions.length > 0}
@@ -451,6 +454,7 @@ function Scan({ setPath }) {
                 <textarea value={additionalDetails} onChange={(event) => setAdditionalDetails(event.target.value)} placeholder="Add any other useful information" />
               </label>
             )}
+            <PhotoInput label="Photo of the problem (optional)" onChange={setPhotoFileName} />
             {reportError && <p className="staff-scan-error" role="alert">{reportError}</p>}
             <button type="submit" disabled={!asset || sending}>{sending ? 'Sending…' : 'Send report'}</button>
             <button type="button" className="staff-scan-more-details" onClick={closeReport}>Cancel</button>

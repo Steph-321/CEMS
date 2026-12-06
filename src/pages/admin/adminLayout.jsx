@@ -3,50 +3,27 @@ import ChangePasswordForm from '../shared/ChangePasswordForm.jsx'
 import LogoutConfirm from '../shared/LogoutConfirm.jsx'
 import NotificationBell from '../shared/NotificationBell.jsx'
 import seal from '../../assets/campus-seal.png'
-import { getAccountProfileStorageKey, getCurrentUser, clearCurrentUser, updateMyProfile } from '../auth/localAuth.js'
+import { getCurrentUser, clearCurrentUser, updateMyProfile } from '../auth/localAuth.js'
 
-const profileStorageKey = 'cems-admin-profile'
-const defaultProfile = {
-  name: 'Administrator',
-  username: '@admin',
-  email: 'admin@cems.edu',
-  role: 'Administrator',
-  status: 'Active',
-}
-
+/** The signed-in user's own account, from the session saved at sign-in (refreshed from /api/auth/me by App). */
 function readProfile() {
-  try {
-    const currentUser = getCurrentUser()
-    const saved = localStorage.getItem(currentUser ? getAccountProfileStorageKey(currentUser.id) : profileStorageKey)
-    if (!saved) {
-      if (!currentUser) return { profile: defaultProfile, error: '' }
-      return {
-        profile: Object.fromEntries(Object.keys(defaultProfile).map((field) => [field, currentUser[field]])),
-        error: '',
-      }
-    }
-
-    const parsed = JSON.parse(saved)
-    const fields = Object.keys(defaultProfile)
-    if (!parsed || typeof parsed !== 'object' || fields.some((field) => typeof parsed[field] !== 'string')) {
-      throw new Error('Saved administrator profile has an invalid format.')
-    }
-
-    return { profile: Object.fromEntries(fields.map((field) => [field, parsed[field]])), error: '' }
-  } catch (error) {
-    console.error('Unable to load administrator profile.', error)
-    return { profile: defaultProfile, error: 'Could not load the saved profile. Your edits may not be retained.' }
+  const user = getCurrentUser()
+  return {
+    profile: { name: user?.name || '', username: user?.username || '', email: user?.email || '', role: user?.role || '', status: user?.status || '' },
+    error: '',
   }
 }
 
 const navigation = [
   ['dashboard', 'Dashboard', 'dashboard', '/admin/dashboard'],
-  ['equipment', 'Asset Inventory', 'inventory', '/admin/equipment'],
+  ['equipment', 'Equipment Inventory', 'inventory', '/admin/equipment'],
   ['maintenance', 'Maintenance', 'maintenance', '/admin/maintenance'],
   ['schedule', 'Equipment Calendar', 'calendar', '/admin/schedule'],
+  ['inspections', 'Inspections', 'inspections', '/admin/inspections'],
   ['reports', 'Reports & Analytics', 'reports', '/admin/reports'],
   ['retirement', 'Retirement', 'retirement', '/admin/retirement'],
   ['users', 'User Management', 'users', '/admin/users'],
+  ['activity', 'Activity Log', 'activity', '/admin/activity'],
 ]
 
 const iconPaths = {
@@ -57,6 +34,10 @@ const iconPaths = {
   reports: <><path d="M4 20V4M4 20h17" /><path d="m7 15 4-4 3 2 5-7" /></>,
   users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1zM16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v1" /></>,
   retirement: <><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" /></>,
+  inspections: <><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="m9 14 2 2 4-4" /></>,
+  activity: <><path d="M3 12h4l3-8 4 16 3-8h4" /></>,
+  categories: <><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,
   bell: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
   logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></>,
 }
@@ -86,9 +67,7 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
   const [profileState, setProfileState] = useState(readProfile)
   const { profile, error: profileError } = profileState
   const [profileSaved, setProfileSaved] = useState(false)
-  const initials = profile.name === 'Administrator'
-    ? 'AD'
-    : profile.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()
+  const initials = profile.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()
 
   const navigate = (path) => {
     window.history.pushState({}, '', path)
@@ -120,7 +99,6 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
       // Name and email are saved to the database; the username is changed only from User Management.
       const savedUser = await updateMyProfile(updatedProfile)
       const savedProfile = { ...updatedProfile, name: savedUser.name, email: savedUser.email }
-      localStorage.setItem(getAccountProfileStorageKey(savedUser.id), JSON.stringify(savedProfile))
       setProfileState({ profile: savedProfile, error: '' })
       setProfileSaved(true)
     } catch (error) {
@@ -176,7 +154,7 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
             <div className="admin-profile">
               <button className="admin-profile-trigger" onClick={() => { setProfileOpen((open) => !open); setProfileSaved(false) }} aria-label={`Open ${profile.name} profile`} aria-expanded={profileOpen}>
                 <span className="admin-profile-avatar">{initials}</span>
-                <span className="admin-profile-copy"><strong>{profile.name}</strong><small>{profile.role}</small></span>
+                <span className="admin-profile-copy"><strong>{profile.name}</strong><small>{profile.role === 'Staff' ? 'Technician' : profile.role}</small></span>
               </button>
             </div>
           </div>

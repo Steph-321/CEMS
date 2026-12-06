@@ -1,10 +1,8 @@
 import SuperAdminLayout from './superAdminLayout.jsx'
+import Shared from '../shared/SystemSettings.jsx'
 
-function Settings({ setPath }) {
-  return (
-    <SuperAdminLayout setPath={setPath} active="settings" title="Settings" subtitle="Campus system configuration">
-      <section className="admin-panel"><div className="settings-form"><label>Organization name<input defaultValue="CEMS Campus" /></label><label>System email<input defaultValue="admin@cems.edu" /></label><label>Maintenance reminder<select defaultValue="7"><option value="7">7 days before schedule</option><option value="14">14 days before schedule</option><option value="30">30 days before schedule</option></select></label><button className="primary-action">Save changes</button></div></section>
-    </SuperAdminLayout>
-  )
+function Page(props) {
+  return <Shared Layout={SuperAdminLayout} basePath="/superadmin" {...props} />
 }
-export default Settings
+
+export default Page

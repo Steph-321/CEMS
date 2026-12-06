@@ -1,6 +1,7 @@
 // Calculations behind the Reports page. Inputs are the rows from GET /api/reports.
 
 /** Repair spending above this share of the purchase cost flags an asset for retirement assessment. */
+// Default only; the SuperAdmin sets the real value in Settings (GET /api/settings → repairRatioPercent).
 export const repairRatioThreshold = 0.5
 
 const round2 = (value) => Math.round(value * 100) / 100
@@ -29,10 +30,10 @@ export function depreciation(asset, asOfIso) {
 }
 
 /** Why an asset should be assessed for retirement, or an empty list. */
-export function retirementReasons(asset, asOfIso) {
+export function retirementReasons(asset, asOfIso, threshold = repairRatioThreshold) {
   const reasons = []
   const cost = Number(asset.acquisitionCost)
-  if (cost > 0 && asset.repairCost / cost >= repairRatioThreshold) reasons.push(`Repairs at ${Math.round((asset.repairCost / cost) * 100)}% of cost`)
+  if (cost > 0 && asset.repairCost / cost >= threshold) reasons.push(`Repairs at ${Math.round((asset.repairCost / cost) * 100)}% of cost`)
   const life = Number(asset.usefulLifeYears)
   if (life > 0 && monthsBetween(asset.assetDate, asOfIso) >= life * 12) reasons.push('Past useful life')
   if (asset.condition === 'Unserviceable' || asset.availabilityStatus === 'Out of Service') reasons.push('Unserviceable')

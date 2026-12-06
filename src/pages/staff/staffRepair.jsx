@@ -3,12 +3,16 @@ import { apiFetch } from '../../api/client.js'
 import { STATUS_CONFIG } from './staffStatusConfig.js'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import EquipmentUpdateButton from './EquipmentUpdateButton.jsx'
+import { PhotoInput } from '../shared/Photo.jsx'
 import { useStaffData } from './useStaffData.js'
 
 function StaffRepair({ setPath, ticketId, showResult = false }) {
-  const { assets: equipmentList, tasks, updateTask } = useStaffData()
+  const { assets: equipmentList, tasks, updateTask, startTask } = useStaffData()
   const task = tasks.find((ticket) => ticket.id === ticketId)
   const equipment = equipmentList.find((asset) => asset.id === task?.assetId)
+  const [action, setAction] = useState('')
+  const [evidenceFileName, setEvidenceFileName] = useState('')
+  const [starting, setStarting] = useState(false)
   const [steps, setSteps] = useState(task?.repairSteps || '')
   // The API gives the cost as a number; the input and .trim() need text.
   const [cost, setCost] = useState(String(task?.repairCost ?? ''))
@@ -45,6 +49,8 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
     try {
       await updateTask(ticketId, {
         status,
+        actionPerformed: action.trim(),
+        evidenceFileName,
         repairSteps: steps.trim(),
         repairCost: cost.trim(),
         partsReplaced: parts.trim(),
@@ -57,6 +63,18 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
       setError(`${saveError instanceof Error ? saveError.message : 'Repair details could not be sent.'} Your entries are kept.`)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const start = async () => {
+    setError('')
+    setStarting(true)
+    try {
+      await startTask(ticketId)
+    } catch (startError) {
+      setError(startError instanceof Error ? startError.message : 'The repair could not be started.')
+    } finally {
+      setStarting(false)
     }
   }
 
@@ -166,7 +184,7 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
           <div className="staff-repair-section-heading"><span>Request details</span><span className="staff-report-status-badge assigned">{STATUS_CONFIG[task.status]?.label || task.status}</span></div>
           <div className="staff-repair-overview-grid">
             <div><span>Request</span><strong>{task.id}</strong></div>
-            <div><span>Asset tag</span><strong>{task.assetId}</strong></div>
+            <div><span>Equipment ID</span><strong>{task.assetId}</strong></div>
             <div><span>Equipment</span><strong>{task.asset}</strong></div>
             <div><span>Issue / severity</span><strong>{task.issue} · {task.severity}</strong></div>
             <div><span>Assigned technician</span><strong>{task.technician}</strong></div>
@@ -180,11 +198,20 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
               label="Item details"
             />
           )}
+          {task.status === 'Assigned' && (
+            <button type="button" className="staff-repair-primary" onClick={start} disabled={starting}>
+              {starting ? 'Starting…' : 'Start repair'}
+            </button>
+          )}
+          {task.status === 'Assigned' && <p className="staff-repair-readonly-note">Tap Start repair when you begin, so your administrator sees the work is in progress.</p>}
           {error && <p className="staff-scan-error" role="alert">{error}</p>}
           <div className="staff-repair-reported-issue"><span>Reported issue</span><p>{task.description || 'No description supplied.'}</p></div>
         </section>
 
         <form className="staff-repair-form" onSubmit={(event) => { event.preventDefault(); setConfirmation('Completed') }}>
+          <label>Action performed (short summary)
+            <input value={action} onChange={(event) => setAction(event.target.value)} maxLength={150} placeholder="e.g. Replaced power supply" />
+          </label>
           <label>Steps taken to resolve issue *
             <textarea value={steps} onChange={(event) => setSteps(event.target.value)} placeholder="Describe the repair work performed" required />
           </label>
@@ -194,6 +221,7 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
           <label>Parts replaced
             <textarea value={parts} onChange={(event) => setParts(event.target.value)} placeholder="List replaced parts, or leave blank if none" />
           </label>
+          <PhotoInput label="Evidence photo (optional)" onChange={setEvidenceFileName} />
           {error && <p className="staff-scan-error" role="alert">{error}</p>}
           <button type="submit" className="staff-repair-primary" disabled={!steps.trim()}>
             <StaffIcon name="inventory" /> Mark as Repaired
@@ -206,7 +234,7 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
         {confirmation && (
           <div className="staff-repair-modal-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmation('') }}>
             <section className="staff-repair-modal" role="dialog" aria-modal="true" aria-labelledby="staff-repair-confirm-title">
-              <button type="button" className="staff-repair-modal-close" aria-label="Close confirmation" onClick={() => setConfirmation('')}>×</button>
+              <button type="button" className="staff-repair-modal-close" data-dialog-close aria-label="Close confirmation" onClick={() => setConfirmation('')}>×</button>
               <span className={`staff-repair-modal-icon ${confirmation === 'Unserviceable' ? 'warning' : ''}`}>{confirmation === 'Unserviceable' ? '!' : '✓'}</span>
               <h2 id="staff-repair-confirm-title">{confirmation === 'Unserviceable' ? 'Mark as Unserviceable?' : 'Mark as Repaired?'}</h2>
               <p>{task.id} · {task.asset} · {task.assetId}</p>
@@ -219,7 +247,7 @@ function StaffRepair({ setPath, ticketId, showResult = false }) {
                 </div>
               ) : (
                 <label className="staff-repair-reason">Assessment reason *
-                  <textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Explain why this asset cannot be repaired" required />
+                  <textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Explain why this equipment cannot be repaired" required />
                   <small>Your administrator reviews this before the item is marked out of service.</small>
                 </label>
               )}

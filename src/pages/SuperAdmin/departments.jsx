@@ -390,7 +390,7 @@ function Departments({ setPath }) {
               </label>
             </div>
             <p className="form-note">
-              The department code must be unique. It is used to assign users and filter assets by department.
+              The department code must be unique. It is used to assign users and filter equipment by department.
             </p>
             <div className="form-actions">
               <button
@@ -415,14 +415,15 @@ function Departments({ setPath }) {
             className="admin-dialog"
             role="dialog"
             aria-modal="true"
+            aria-labelledby="archive-department-title"
             onMouseDown={(e) => e.stopPropagation()}
           >
             <div className="dialog-heading">
               <div>
-                <h2>Archive {selected.name}?</h2>
+                <h2 id="archive-department-title">Archive {selected.name}?</h2>
                 <p>Departments / {selected.code}</p>
               </div>
-              <button className="dialog-close" onClick={() => setConfirmArchive(false)}>×</button>
+              <button className="dialog-close" data-dialog-close aria-label="Close" onClick={() => setConfirmArchive(false)}>×</button>
             </div>
             <div className="info-callout">
               The department will be marked as Archived and kept for records. Nothing is deleted:

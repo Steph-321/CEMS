@@ -6,8 +6,6 @@ import { useStaffData } from './useStaffData.js'
 import { getCurrentUser } from '../auth/localAuth.js'
 import { dateKey, formatDate, isInspectionSchedule } from './scheduler/scheduleDateUtils.js'
 import {
-  calendarCreateRequestStorageKey,
-  focusScheduleStorageKey,
   readScheduleNotifications,
   readScheduleList,
   scheduleListEvent,
@@ -77,8 +75,7 @@ function Dashboard({ setPath }) {
   }, [])
 
   const scheduleInspection = () => {
-    localStorage.setItem(calendarCreateRequestStorageKey, 'inspection')
-    navigate('/staff/calendar')
+    navigate('/staff/calendar?create=inspection')
   }
 
   const openInventoryHealth = (filter) => {
@@ -87,8 +84,7 @@ function Dashboard({ setPath }) {
   }
 
   const viewInspection = (schedule) => {
-    localStorage.setItem(focusScheduleStorageKey, schedule.id)
-    navigate('/staff/calendar')
+    navigate(`/staff/calendar?schedule=${schedule.id}`)
     window.dispatchEvent(new CustomEvent('cems-calendar-focus-schedule', {
       detail: { scheduleId: schedule.id },
     }))
@@ -307,7 +303,7 @@ function Dashboard({ setPath }) {
           <div className="staff-dashboard-activity-empty">
             <span className="staff-empty-icon"><StaffIcon name="bell" /></span>
             <strong>No recent activity yet</strong>
-            <p>Asset changes, assigned tasks, and inspection alerts will show here.</p>
+            <p>Equipment changes, assigned tasks, and inspection alerts will show here.</p>
           </div>
         )}
       </section>

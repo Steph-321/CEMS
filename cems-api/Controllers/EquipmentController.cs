@@ -26,6 +26,12 @@ namespace cems_api.Controllers
         private const string Registrars = Roles.Administrator;
         private static readonly string[] Conditions = { "Good", "Fair", "Needs Repair", "Unserviceable" };
         private static readonly string[] Statuses = { "Available", "Under Maintenance", "Out of Service", "Retired" };
+        /// <summary>
+        /// Statuses an administrator may set by hand. "Under Maintenance" is set by the maintenance workflow and
+        /// "Retired" only by an approved retirement assessment, so the register cannot skip either workflow.
+        /// </summary>
+        private static readonly string[] ManualStatuses = { "Available", "Out of Service" };
+        private static readonly string[] OpenRequestStatuses = { "Unassigned", "Assigned", "In Progress", "For Review" };
 
         private const string ConcurrentSaveMessage = "Another user registered equipment at the same moment. Please save again.";
 
@@ -187,10 +193,23 @@ namespace cems_api.Controllers
 
             var asset = await Scoped(caller).FirstOrDefaultAsync(e => e.EquipmentId == id);
             if (asset is null) return NotFound(new { message = "Equipment not found." });
-            if (asset.IsArchived) return Fail(409, "Restore this asset before editing it.");
+            if (asset.IsArchived) return Fail(409, "Restore this equipment before editing it.");
 
             var (department, status, message) = await ValidateAsync(input, caller, new[] { input.SerialNumber }, excludeId: id);
             if (message is not null) return Fail(status, message);
+
+            if (input.AvailabilityStatus != asset.AvailabilityStatus)
+            {
+                if (!ManualStatuses.Contains(asset.AvailabilityStatus))
+                    return Fail(409, $"{asset.AssetCode} is {asset.AvailabilityStatus}; that status is managed by its {(asset.AvailabilityStatus == "Retired" ? "retirement assessment" : "maintenance request")}, not by editing.");
+                if (!ManualStatuses.Contains(input.AvailabilityStatus))
+                    return Fail(400, input.AvailabilityStatus == "Retired"
+                        ? "Retire equipment through a retirement assessment; the SuperAdmin approves it."
+                        : "Equipment goes Under Maintenance when a technician starts a maintenance request.");
+                var openRequest = await OpenRequestCodeAsync(asset.EquipmentId);
+                if (openRequest is not null)
+                    return Fail(409, $"{asset.AssetCode} has an open maintenance request ({openRequest}); its status follows that request.");
+            }
 
             var previousStatus = asset.AvailabilityStatus;
             var previousCondition = asset.Condition;
@@ -213,7 +232,7 @@ namespace cems_api.Controllers
             }
             Log(asset.EquipmentId, caller, "Updated", $"{asset.AssetCode} details were updated.");
 
-            if (!await TrySaveAsync()) return Fail(409, "This serial number is already registered to another asset.");
+            if (!await TrySaveAsync()) return Fail(409, "This serial number is already registered to other equipment.");
             return Ok(await Db.Equipment.Where(e => e.EquipmentId == id).Select(ToDto).FirstAsync());
         }
 
@@ -234,6 +253,8 @@ namespace cems_api.Controllers
             var asset = await Scoped(caller).FirstOrDefaultAsync(e => e.EquipmentId == id);
             if (asset is null) return NotFound(new { message = "Equipment not found." });
             if (asset.IsArchived == archived) return NoContent();
+            if (archived && await OpenRequestCodeAsync(asset.EquipmentId) is { } openRequest)
+                return Fail(409, $"Close or cancel {openRequest} before archiving {asset.AssetCode}.");
 
             asset.IsArchived = archived;
             asset.ArchivedAt = archived ? DateTime.UtcNow : null;
@@ -281,6 +302,10 @@ namespace cems_api.Controllers
 
         private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+        private Task<string?> OpenRequestCodeAsync(int equipmentId) =>
+            Db.MaintenanceRequests.Where(r => r.EquipmentId == equipmentId && OpenRequestStatuses.Contains(r.RequestStatus))
+                .Select(r => r.RequestCode).FirstOrDefaultAsync();
+
         /// <summary>
         /// Checks business rules the DTO attributes cannot express.
         /// Returns the department the asset will belong to, or a status code and message.
@@ -294,6 +319,8 @@ namespace cems_api.Controllers
                 return (null, 400, $"Condition must be one of: {string.Join(", ", Conditions)}.");
             if (!Statuses.Contains(input.AvailabilityStatus))
                 return (null, 400, $"Availability status must be one of: {string.Join(", ", Statuses)}.");
+            if (excludeId is null && !ManualStatuses.Contains(input.AvailabilityStatus))
+                return (null, 400, "New equipment is registered as Available or Out of Service.");
             if (input.AssetDate == default || input.AssetDate > DateOnly.FromDateTime(DateTime.Today))
                 return (null, 400, "Date received is required and cannot be in the future.");
             if (input.WarrantyExpiry is not null && input.WarrantyExpiry < input.AssetDate)

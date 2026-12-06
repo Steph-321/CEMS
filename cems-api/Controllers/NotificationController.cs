@@ -34,6 +34,7 @@ namespace cems_api.Controllers
                     n.CreatedAt,
                     n.RequestId,
                     n.EquipmentId,
+                    n.ScheduleId,
                     RequestCode = Db.MaintenanceRequests.Where(r => r.RequestId == n.RequestId).Select(r => r.RequestCode).FirstOrDefault(),
                 })
                 .ToListAsync();

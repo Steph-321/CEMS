@@ -23,7 +23,7 @@ const locationOrder = [
 ]
 
 const logExportColumns = [
-  ['Asset ID', (asset) => asset.id],
+  ['Equipment ID', (asset) => asset.id],
   ['Equipment', (asset) => asset.name],
   ['Category', (asset) => asset.category],
   ['Location', (asset) => asset.location],
@@ -268,8 +268,8 @@ function Inventory({ setPath }) {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search name, asset ID, serial, lab or room"
-              aria-label="Search equipment by name, asset ID, serial, lab or room"
+              placeholder="Search name, equipment ID, serial, lab or room"
+              aria-label="Search equipment by name, equipment ID, serial, lab or room"
             />
           </label>
           <button

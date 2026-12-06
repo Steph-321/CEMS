@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { defaultSettings, loadSettings } from './systemSettings.js'
 import { apiFetch } from '../../api/client.js'
 import { formatDate, formatPeso } from './equipment/equipmentForm.js'
 import { formatDateTime, readSignedInUser } from './users/userHelpers.js'
@@ -23,6 +24,12 @@ function RetirementAssessment({ Layout, setPath }) {
   const [dialog, setDialog] = useState(null) // { kind: 'assess', asset } | { kind: 'decide', assessment }
   const [decision, setDecision] = useState('Retire')
   const [note, setNote] = useState('')
+  const [thresholdPercent, setThresholdPercent] = useState(defaultSettings.repairRatioPercent)
+  useEffect(() => {
+    let cancelled = false
+    loadSettings().then((settings) => { if (!cancelled) setThresholdPercent(settings.repairRatioPercent) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -101,7 +108,7 @@ function RetirementAssessment({ Layout, setPath }) {
             </select>
           )}
           {tab === 'To assess' && (
-            <label className="check-row"><input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} /> Show assets that are not flagged</label>
+            <label className="check-row"><input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} /> Show equipment that is not flagged</label>
           )}
         </div>
 
@@ -125,7 +132,7 @@ function RetirementAssessment({ Layout, setPath }) {
                 </tr>
               ))}</tbody>
             </table>
-            {!candidates.length && <div className="empty-state">{loading ? 'Loading…' : 'No flagged equipment. Assets are flagged when repairs reach 50% of their cost, they pass their useful life, or they are unserviceable.'}</div>}
+            {!candidates.length && <div className="empty-state">{loading ? 'Loading…' : `No flagged equipment. Equipment is flagged when repairs reach ${thresholdPercent}% of their cost, they pass their useful life, or they are unserviceable.`}</div>}
           </div>
         )}
 
@@ -161,7 +168,7 @@ function RetirementAssessment({ Layout, setPath }) {
                 <h2 id="retirement-dialog-title">{dialog.kind === 'assess' ? 'Assess equipment' : 'Decide on retirement'}</h2>
                 <p>{subject.equipmentName} · {subject.assetCode}{isSuperAdmin ? ` · ${subject.departmentCode}` : ''}</p>
               </div>
-              <button className="dialog-close" onClick={() => setDialog(null)} aria-label="Close">×</button>
+              <button className="dialog-close" data-dialog-close onClick={() => setDialog(null)} aria-label="Close">×</button>
             </div>
             <div className="info-callout">
               {dialog.kind === 'assess'

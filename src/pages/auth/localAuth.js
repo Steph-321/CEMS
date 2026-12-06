@@ -23,6 +23,7 @@ export function saveCurrentUser(account) {
     role: String(account.role),
     department: account.role === 'SuperAdmin' ? '' : account.department || '',
     status: String(account.status),
+    mustChangePassword: Boolean(account.mustChangePassword),
   }
   localStorage.setItem(currentUserStorageKey, JSON.stringify(currentUser))
   return currentUser
@@ -59,12 +60,21 @@ export function getCurrentUser() {
   return account
 }
 
-export function getAccountProfileStorageKey(accountId) {
-  return `cems-user-profile-${accountId}`
+/** Called after the user replaces a temporary password: stores the new unrestricted token. */
+export function markPasswordChanged(token) {
+  if (token) setApiToken(token)
+  const user = getCurrentUser()
+  if (user) saveCurrentUser({ ...user, mustChangePassword: false })
 }
 
+/** Ends the session and removes every browser copy of database data, so the next user on this browser sees none of it. */
 export function clearCurrentUser() {
-  localStorage.removeItem(currentUserStorageKey)
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith('cems-')) localStorage.removeItem(key)
+  }
+  for (const key of Object.keys(sessionStorage)) {
+    if (key.startsWith('cems-')) sessionStorage.removeItem(key)
+  }
   setApiToken(null)
 }
 
@@ -78,20 +88,24 @@ export async function signInWithApi(identifier, password) {
     method: 'POST',
     body: { usernameOrEmail: identifier, password },
   })
+  clearCurrentUser()
   setApiToken(result.token)
-
-  let department = ''
-  if (result.departmentId) {
-    const departments = await apiFetch('/department').catch(() => [])
-    department = departments.find((item) => item.departmentId === result.departmentId)?.code || ''
-  }
   return saveCurrentUser({
     id: String(result.userId),
     name: result.fullName,
     username: result.username,
     email: result.email,
     role: result.role,
-    department,
+    department: result.departmentCode || '',
     status: 'Active',
+    mustChangePassword: result.mustChangePassword,
   })
+}
+
+/** Same rules as PasswordRules on the server, checked in the browser for a quicker message. Returns '' when fine. */
+export function passwordProblem(current, next, confirm) {
+  if (next.length < 8 || !/[A-Za-z]/.test(next) || !/\d/.test(next)) return 'Use at least 8 characters with a letter and a number.'
+  if (next !== confirm) return 'The new passwords do not match.'
+  if (next === current) return 'Choose a password different from your current one.'
+  return ''
 }

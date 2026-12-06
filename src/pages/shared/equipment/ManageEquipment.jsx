@@ -6,7 +6,7 @@ import BulkUnits from './BulkUnits.jsx'
 import ImportEquipment from './ImportEquipment.jsx'
 import { printAssetLabels } from './printLabels.js'
 import {
-  defaultLocations, detailsFromDto, emptyDetails, findRepeatedSerials, formatAssetCode, formatDate, formatPeso, statusBadgeClass, statuses, toInput,
+  detailsFromDto, emptyDetails, findRepeatedSerials, formatAssetCode, formatDate, formatPeso, statusBadgeClass, statuses, toInput,
 } from './equipmentForm.js'
 
 function readSignedInUser() {
@@ -30,7 +30,7 @@ async function loadRegister() {
  * Equipment register for Administrators (own department) and SuperAdmins (all departments).
  * Data comes from the API; nothing is deleted, only archived.
  */
-function ManageEquipment({ Layout, setPath, basePath }) {
+function ManageEquipment({ Layout, setPath, basePath, equipmentId }) {
   const user = readSignedInUser()
   const canChooseDepartment = user?.role === 'SuperAdmin'
 
@@ -41,9 +41,12 @@ function ManageEquipment({ Layout, setPath, basePath }) {
   const [statusFilter, setStatusFilter] = useState('All status')
   const [categoryFilter, setCategoryFilter] = useState('All categories')
   const [departmentFilter, setDepartmentFilter] = useState('All departments')
-  const [mode, setMode] = useState('list') // list | detail | add | edit | saved
+  const [pageMode, setMode] = useState('list') // list | add | edit | saved
+  // Each item has its own address (/admin/equipment/12), so Back, bookmarks and links work.
+  const selectedId = equipmentId ? Number(equipmentId) : null
+  const mode = selectedId ? (pageMode === 'edit' ? 'edit' : 'detail') : pageMode === 'edit' ? 'list' : pageMode
+  const go = (path) => { window.history.pushState({}, '', path); setPath(path) }
   const [addTab, setAddTab] = useState('single') // single | bulk | import
-  const [selectedId, setSelectedId] = useState(null)
   const [details, setDetails] = useState(emptyDetails())
   const [serials, setSerials] = useState(['', '', '', '', ''])
   const [saving, setSaving] = useState(false)
@@ -51,6 +54,8 @@ function ManageEquipment({ Layout, setPath, basePath }) {
   const [justSaved, setJustSaved] = useState([])
   const [history, setHistory] = useState([])
   const [assetRequests, setAssetRequests] = useState([])
+  const [assetInspections, setAssetInspections] = useState([])
+  const [detailVersion, setDetailVersion] = useState(0)
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [notice, setNotice] = useState('')
 
@@ -91,10 +96,30 @@ function ManageEquipment({ Layout, setPath, basePath }) {
   const selected = assets.find((asset) => asset.equipmentId === selectedId)
   const ownDepartment = departments.find((department) => department.code === user?.department)
   const activeAssets = assets.filter((asset) => !asset.isArchived)
+  // Rooms already used by the chosen department's equipment; a new room is typed once and offered from then on.
+  const locationDepartmentId = canChooseDepartment ? Number(details.departmentId) : ownDepartment?.departmentId
   const locationOptions = useMemo(
-    () => [...new Set([...defaultLocations, ...assets.map((asset) => asset.location).filter(Boolean)])].sort(),
-    [assets],
+    () => [...new Set(assets.filter((asset) => asset.departmentId === locationDepartmentId && asset.location).map((asset) => asset.location))].sort(),
+    [assets, locationDepartmentId],
   )
+
+  useEffect(() => {
+    if (!selectedId) return undefined
+    let cancelled = false
+    Promise.all([
+      apiFetch(`/equipment/${selectedId}/history`),
+      apiFetch(`/maintenance?equipmentId=${selectedId}`).catch(() => []),
+      apiFetch(`/inspections?equipmentId=${selectedId}`).catch(() => []),
+    ])
+      .then(([activity, requests, inspections]) => {
+        if (cancelled) return
+        setHistory(activity)
+        setAssetRequests(requests)
+        setAssetInspections(inspections)
+      })
+      .catch(() => { if (!cancelled) setHistory(null) }) // shown as "could not load"
+    return () => { cancelled = true }
+  }, [selectedId, detailVersion])
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -112,22 +137,14 @@ function ManageEquipment({ Layout, setPath, basePath }) {
 
   const refresh = async () => setData(await loadRegister())
 
-  const openDetail = async (asset) => {
-    setSelectedId(asset.equipmentId)
-    setMode('detail')
+  const openDetail = (asset) => {
+    setMode('list')
     setNotice('')
+    setFormError('')
     setHistory([])
     setAssetRequests([])
-    try {
-      const [activity, requests] = await Promise.all([
-        apiFetch(`/equipment/${asset.equipmentId}/history`),
-        apiFetch(`/maintenance?equipmentId=${asset.equipmentId}`).catch(() => []),
-      ])
-      setHistory(activity)
-      setAssetRequests(requests)
-    } catch {
-      setHistory(null) // shown as "could not load"
-    }
+    setAssetInspections([])
+    go(`${basePath}/equipment/${asset.equipmentId}`)
   }
 
   const startAdd = (tab = 'single') => {
@@ -189,7 +206,8 @@ function ManageEquipment({ Layout, setPath, basePath }) {
     const updated = await runSave(() => apiFetch(`/equipment/${selectedId}`, { method: 'PUT', body: toInput(details) }))
     if (updated) {
       setNotice('Changes saved.')
-      await openDetail(updated)
+      setMode('list')
+      setDetailVersion((version) => version + 1)
     }
   }
 
@@ -198,7 +216,8 @@ function ManageEquipment({ Layout, setPath, basePath }) {
     try {
       await apiFetch(`/equipment/${selectedId}/${archived ? 'archive' : 'restore'}`, { method: 'PATCH' })
       await refresh()
-      setNotice(archived ? 'Asset archived. Find it under the Archived filter.' : 'Asset restored to the active register.')
+      setDetailVersion((version) => version + 1)
+      setNotice(archived ? 'Equipment archived. Find it under the Archived filter.' : 'Equipment restored to the active register.')
     } catch (error) {
       setNotice('')
       setFormError(error.message)
@@ -216,13 +235,12 @@ function ManageEquipment({ Layout, setPath, basePath }) {
 
   if (loadState !== 'ready') {
     return (
-      <Layout setPath={setPath} active="equipment" title="Asset Inventory">
+      <Layout setPath={setPath} active="equipment" title="Equipment Inventory">
         <section className="admin-panel">
           {loadState === 'loading' && <p className="form-note" role="status">Loading equipment…</p>}
           {loadState === 'signed-out' && (
             <div className="info-callout">
-              <strong>Sign in with a database account to manage equipment.</strong> Equipment is now stored in the
-              database. Demo accounts saved in this browser cannot open it. {loadError}
+              <strong>Your session has ended.</strong> Sign in again to manage equipment. {loadError}
             </div>
           )}
           {loadState === 'error' && <p className="save-error" role="alert">{loadError}</p>}
@@ -232,20 +250,25 @@ function ManageEquipment({ Layout, setPath, basePath }) {
   }
 
   const unitsTotal = addTab === 'bulk' ? serials.length : 1
-  const backToList = () => { setMode('list'); setNotice('') }
+  const backToList = () => {
+    setMode('list')
+    setNotice('')
+    setFormError('')
+    if (selectedId) go(`${basePath}/equipment`)
+  }
   const header = {
     list: {
-      title: 'Asset Inventory',
+      title: 'Equipment Inventory',
       subtitle: canChooseDepartment ? 'Equipment across all departments' : `${ownDepartment?.code || 'Your department'} equipment`,
     },
     add: { title: 'Add Equipment', subtitle: 'One item, a bulk delivery of the same model, or a spreadsheet', onBack: backToList },
     saved: {
-      title: `${justSaved.length} asset${justSaved.length === 1 ? '' : 's'} saved`,
+      title: `${justSaved.length} equipment item${justSaved.length === 1 ? '' : 's'} saved`,
       subtitle: 'Print the QR labels and stick one on each unit',
       onBack: backToList,
     },
-    edit: { title: `Edit ${selected?.equipmentName || 'equipment'}`, subtitle: selected?.assetCode, onBack: () => setMode('detail') },
-    detail: { title: selected?.equipmentName || 'Asset details', subtitle: selected ? `${selected.assetCode} · ${selected.categoryName}` : '', onBack: backToList },
+    edit: { title: `Edit ${selected?.equipmentName || 'equipment'}`, subtitle: selected?.assetCode, onBack: () => setMode('list') },
+    detail: { title: selected?.equipmentName || 'Equipment details', subtitle: selected ? `${selected.assetCode} · ${selected.categoryName}` : '', onBack: backToList },
   }[mode]
 
   return (
@@ -267,7 +290,7 @@ function ManageEquipment({ Layout, setPath, basePath }) {
       {mode === 'list' && (
         <>
           <div className="inventory-summary">
-            <article><span>Total Assets</span><strong>{activeAssets.length}</strong><small>Active registered equipment</small></article>
+            <article><span>Total Equipment</span><strong>{activeAssets.length}</strong><small>Active registered equipment</small></article>
             <article><span>Available</span><strong>{activeAssets.filter((asset) => asset.availabilityStatus === 'Available').length}</strong><small>Ready for use</small></article>
             <article><span>Under Maintenance</span><strong>{activeAssets.filter((asset) => asset.availabilityStatus === 'Under Maintenance').length}</strong><small>Currently being serviced</small></article>
             <article><span>Out of Service</span><strong>{activeAssets.filter((asset) => asset.availabilityStatus === 'Out of Service').length}</strong><small>Not available</small></article>
@@ -295,7 +318,7 @@ function ManageEquipment({ Layout, setPath, basePath }) {
             </div>
             <div className="data-table">
               <table>
-                <thead><tr><th>ASSET CODE</th><th>EQUIPMENT</th><th>CATEGORY</th>{canChooseDepartment && <th>DEPT</th>}<th>LOCATION</th><th>RECEIVED</th><th>WARRANTY</th><th>STATUS</th><th></th></tr></thead>
+                <thead><tr><th>EQUIPMENT CODE</th><th>EQUIPMENT</th><th>CATEGORY</th>{canChooseDepartment && <th>DEPT</th>}<th>LOCATION</th><th>RECEIVED</th><th>WARRANTY</th><th>STATUS</th><th></th></tr></thead>
                 <tbody>{visible.map((asset) => (
                   <tr key={asset.equipmentId}>
                     <td>{asset.assetCode}</td>
@@ -310,9 +333,9 @@ function ManageEquipment({ Layout, setPath, basePath }) {
                   </tr>
                 ))}</tbody>
               </table>
-              {!visible.length && <div className="empty-state">{assets.length ? 'No assets match your search.' : canChooseDepartment ? 'No equipment registered yet. Department Administrators register their equipment.' : 'No equipment registered yet. Use Add equipment or Receive bulk delivery.'}</div>}
+              {!visible.length && <div className="empty-state">{assets.length ? 'No equipment matches your search.' : canChooseDepartment ? 'No equipment registered yet. Department Administrators register their equipment.' : 'No equipment registered yet. Use Add equipment or Receive bulk delivery.'}</div>}
             </div>
-            <div className="table-footer"><span>Showing {visible.length} of {statusFilter === 'Archived' ? assets.length - activeAssets.length : activeAssets.length} assets</span></div>
+            <div className="table-footer"><span>Showing {visible.length} of {statusFilter === 'Archived' ? assets.length - activeAssets.length : activeAssets.length} equipment</span></div>
           </section>
         </>
       )}
@@ -355,7 +378,7 @@ function ManageEquipment({ Layout, setPath, basePath }) {
               <div className="form-actions">
                 <button type="button" className="secondary-action" onClick={() => setMode('list')}>Cancel</button>
                 <button className="primary-action" type="submit" disabled={saving}>
-                  {saving ? 'Saving…' : unitsTotal > 1 ? `Save ${unitsTotal} assets` : 'Save equipment'}
+                  {saving ? 'Saving…' : unitsTotal > 1 ? `Save ${unitsTotal} units` : 'Save equipment'}
                 </button>
               </div>
             </form>
@@ -366,18 +389,18 @@ function ManageEquipment({ Layout, setPath, basePath }) {
       {mode === 'saved' && (
         <section className="admin-panel">
           <div className="info-callout success-callout">
-            Asset codes {justSaved[0]?.assetCode}{justSaved.length > 1 ? ` to ${justSaved[justSaved.length - 1].assetCode}` : ''} were assigned.
+            Equipment codes {justSaved[0]?.assetCode}{justSaved.length > 1 ? ` to ${justSaved[justSaved.length - 1].assetCode}` : ''} were assigned.
             Print the QR labels and stick one on each unit so staff can scan them.
           </div>
           {formError && <p className="save-error" role="alert">{formError}</p>}
           <div className="action-row">
             <button className="primary-action" onClick={() => printLabels(justSaved)}>Print {justSaved.length} QR label{justSaved.length === 1 ? '' : 's'}</button>
             <button className="secondary-action" onClick={() => startAdd(addTab)}>Add more</button>
-            <button className="secondary-action" onClick={() => setMode('list')}>Back to Asset List</button>
+            <button className="secondary-action" onClick={() => setMode('list')}>Back to Equipment List</button>
           </div>
           <div className="data-table">
             <table>
-              <thead><tr><th>ASSET CODE</th><th>EQUIPMENT</th><th>MANUFACTURER SERIAL NO.</th><th>LOCATION</th></tr></thead>
+              <thead><tr><th>EQUIPMENT CODE</th><th>EQUIPMENT</th><th>MANUFACTURER SERIAL NO.</th><th>LOCATION</th></tr></thead>
               <tbody>{justSaved.map((asset) => (
                 <tr key={asset.equipmentId}><td>{asset.assetCode}</td><td>{asset.equipmentName}</td><td>{asset.serialNumber || 'Add later'}</td><td>{asset.location || '—'}</td></tr>
               ))}</tbody>
@@ -402,20 +425,21 @@ function ManageEquipment({ Layout, setPath, basePath }) {
               assetCodeText={selected.assetCode}
             />
             <div className="form-actions">
-              <button type="button" className="secondary-action" onClick={() => setMode('detail')}>Cancel</button>
+              <button type="button" className="secondary-action" onClick={() => setMode('list')}>Cancel</button>
               <button className="primary-action" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
             </div>
           </form>
         </section>
       )}
 
+      {mode === 'detail' && !selected && <section className="admin-panel"><div className="empty-state">That equipment is not in your register.</div></section>}
       {mode === 'detail' && selected && (
         <div className="two-column-layout">
           <section className="admin-panel">
             {notice && <p className="save-message" role="status">{notice}</p>}
             {formError && <p className="save-error" role="alert">{formError}</p>}
             <div className="detail-pairs">
-              <div><span>Asset code</span><strong>{selected.assetCode}</strong></div>
+              <div><span>Equipment code</span><strong>{selected.assetCode}</strong></div>
               <div><span>Status</span><strong>{selected.isArchived ? `Archived (${selected.availabilityStatus})` : selected.availabilityStatus}</strong></div>
               <div><span>Category</span><strong>{selected.categoryName}</strong></div>
               <div><span>Condition</span><strong>{selected.condition}</strong></div>
@@ -426,18 +450,18 @@ function ManageEquipment({ Layout, setPath, basePath }) {
               <div><span>Date received</span><strong>{formatDate(selected.assetDate)}</strong></div>
               <div><span>Acquisition cost</span><strong>{formatPeso(selected.acquisitionCost)}</strong></div>
               <div><span>Delivery receipt / PO no.</span><strong>{selected.deliveryReference || 'Not recorded'}</strong></div>
-              <div><span>Staff asset tag</span><strong>{selected.staffAssetTag || 'Not recorded'}</strong></div>
+              <div><span>Staff equipment tag</span><strong>{selected.staffAssetTag || 'Not recorded'}</strong></div>
               <div><span>Useful life</span><strong>{selected.usefulLifeYears ? `${selected.usefulLifeYears} years` : 'Not recorded'}</strong></div>
               <div><span>Residual value</span><strong>{selected.residualValue != null ? formatPeso(selected.residualValue) : 'Not recorded'}</strong></div>
             </div>
             <div className="action-row">
               {selected.isArchived ? (
-                <button className="secondary-action" onClick={() => setArchived(false)}>Restore asset</button>
+                <button className="secondary-action" onClick={() => setArchived(false)}>Restore equipment</button>
               ) : (
                 <>
-                  <button className="primary-action" onClick={() => startEdit(selected)}>Edit asset</button>
+                  <button className="primary-action" onClick={() => startEdit(selected)}>Edit equipment</button>
                   <button className="secondary-action" onClick={() => printLabels([selected])}>Print QR label</button>
-                  <button className="secondary-action" onClick={() => setConfirmArchive(true)}>Archive asset</button>
+                  <button className="secondary-action" onClick={() => setConfirmArchive(true)}>Archive equipment</button>
                 </>
               )}
             </div>
@@ -463,10 +487,19 @@ function ManageEquipment({ Layout, setPath, basePath }) {
             {assetRequests.map((ticket) => (
               <div className="linked-ticket" key={ticket.requestId}>
                 <strong>{ticket.requestCode}</strong><span>{ticket.issueCategory} · {ticket.severity} · {ticket.requestStatus}</span>
-                <button className="table-action" onClick={() => { window.history.pushState({}, '', `${basePath}/maintenance`); setPath(`${basePath}/maintenance`) }}>View</button>
+                <button className="table-action" onClick={() => go(`${basePath}/maintenance/${ticket.requestId}`)}>View</button>
               </div>
             ))}
-            {!assetRequests.length && <p className="form-note">No maintenance requests for this asset.</p>}
+            {!assetRequests.length && <p className="form-note">No maintenance requests for this equipment.</p>}
+            <hr className="admin-rule" />
+            <div className="form-section-title">Inspections</div>
+            {assetInspections.map((inspection) => (
+              <div className="linked-ticket" key={inspection.inspectionId}>
+                <strong>{inspection.outcome}</strong><span>{new Date(inspection.inspectedAt).toLocaleDateString()} · {inspection.inspector || 'Unknown'}{inspection.conditionFound ? ` · ${inspection.conditionFound}` : ''}</span>
+                <button className="table-action" onClick={() => go(`${basePath}/inspections?inspection=${inspection.inspectionId}`)}>View</button>
+              </div>
+            ))}
+            {!assetInspections.length && <p className="form-note">No inspection results for this equipment.</p>}
           </section>
         </div>
       )}
@@ -475,13 +508,13 @@ function ManageEquipment({ Layout, setPath, basePath }) {
         <div className="modal-scrim" role="presentation" onMouseDown={() => setConfirmArchive(false)}>
           <section className="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="archive-asset-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="dialog-heading">
-              <div><h2 id="archive-asset-title">Archive this asset?</h2><p>{selected.equipmentName} · {selected.assetCode}</p></div>
-              <button className="dialog-close" onClick={() => setConfirmArchive(false)} aria-label="Close">×</button>
+              <div><h2 id="archive-asset-title">Archive this equipment?</h2><p>{selected.equipmentName} · {selected.assetCode}</p></div>
+              <button className="dialog-close" data-dialog-close onClick={() => setConfirmArchive(false)} aria-label="Close">×</button>
             </div>
-            <div className="info-callout"><strong>Nothing is deleted.</strong> The asset leaves the active register and keeps its full history. Find it under the Archived filter and restore it at any time.</div>
+            <div className="info-callout"><strong>Nothing is deleted.</strong> The equipment leaves the active register and keeps its full history. Find it under the Archived filter and restore it at any time.</div>
             <div className="form-actions">
               <button className="secondary-action" onClick={() => setConfirmArchive(false)}>Cancel</button>
-              <button className="primary-action" onClick={() => setArchived(true)}>Archive asset</button>
+              <button className="primary-action" onClick={() => setArchived(true)}>Archive equipment</button>
             </div>
           </section>
         </div>

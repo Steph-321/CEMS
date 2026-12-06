@@ -49,13 +49,13 @@ function Login({ setPath }) {
             <img src={seal} alt="Campus seal" className="auth-seal" />
             <h1 className="auth-headline">Campus Equipment<br />Management System</h1>
             <p className="auth-desc">
-              A centralized platform for managing campus assets, maintenance requests, equipment schedules, and system users.
+              A centralized platform for managing campus equipment, maintenance requests, equipment schedules, and system users.
             </p>
 
             <div className="auth-features">
               <div className="auth-feature-item">
                 <span className="auth-feature-dot" />
-                Asset inventory &amp; lifecycle tracking
+                Equipment inventory &amp; lifecycle tracking
               </div>
               <div className="auth-feature-item">
                 <span className="auth-feature-dot" />

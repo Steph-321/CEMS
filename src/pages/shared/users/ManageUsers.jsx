@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiFetch } from '../../../api/client.js'
-import { generateTemporaryPassword } from '../../SuperAdmin/temporaryPassword.js'
-import { departmentLabel, formatDateTime, readSignedInUser } from './userHelpers.js'
+import { generateTemporaryPassword } from './temporaryPassword.js'
+import { departmentLabel, formatDateTime, readSignedInUser, roleLabel } from './userHelpers.js'
 
 async function loadUsers() {
   const [users, departments] = await Promise.all([apiFetch('/users'), apiFetch('/department')])
@@ -10,7 +10,7 @@ async function loadUsers() {
 
 /**
  * User accounts from the database.
- * SuperAdmin: every account. Administrator: only the Staff accounts they created.
+ * SuperAdmin: every account. Administrator: the Staff (technician) accounts in their department.
  * Accounts are deactivated, never deleted.
  */
 function ManageUsers({ Layout, setPath, basePath }) {
@@ -161,11 +161,11 @@ function ManageUsers({ Layout, setPath, basePath }) {
       active="users"
       title={mode === 'edit' ? `Edit ${selected?.fullName || 'User'}` : 'User Management'}
       subtitle={mode === 'edit'
-        ? `${selected?.role} · ${selected ? departmentLabel(selected) : ''}`
-        : isSuperAdmin ? 'Every account in the system' : 'Staff accounts you created for your department'}
+        ? `${roleLabel(selected?.role)} · ${selected ? departmentLabel(selected) : ''}`
+        : isSuperAdmin ? 'Every account in the system' : 'Technician accounts in your department'}
       onBack={mode === 'edit' ? () => setMode('list') : undefined}
       actions={mode === 'list' && (
-        <button className="primary-action" onClick={() => navigate(`${basePath}/users/add`)}>＋ Add New {isSuperAdmin ? 'User' : 'Staff'}</button>
+        <button className="primary-action" onClick={() => navigate(`${basePath}/users/add`)}>＋ Add New {isSuperAdmin ? 'User' : 'Technician'}</button>
       )}
     >
       {mode === 'list' && (
@@ -175,7 +175,7 @@ function ManageUsers({ Layout, setPath, basePath }) {
           <div className="user-filter-bar">
             <label>SEARCH<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, username, or email..." /></label>
             {isSuperAdmin && (
-              <label>ROLE<select value={role} onChange={(event) => setRole(event.target.value)}><option>All Roles</option><option>SuperAdmin</option><option>Administrator</option><option>Staff</option></select></label>
+              <label>ROLE<select value={role} onChange={(event) => setRole(event.target.value)}><option>All Roles</option><option>SuperAdmin</option><option>Administrator</option><option value="Staff">Technician</option></select></label>
             )}
             <label>STATUS<select value={status} onChange={(event) => setStatus(event.target.value)}><option>All Status</option><option>Active</option><option>Deactivated</option></select></label>
             {isSuperAdmin && (
@@ -209,7 +209,7 @@ function ManageUsers({ Layout, setPath, basePath }) {
                     <td className="col-dept" data-label="Department">{departmentLabel(user)}</td>
                     <td className="col-username" data-label="Username">{user.username}</td>
                     <td className="col-email" data-label="Email">{user.email}</td>
-                    <td className="col-role" data-label="Role"><span className={`role-pill ${user.role === 'Staff' ? 'staff' : ''}`}>{user.role}</span></td>
+                    <td className="col-role" data-label="Role"><span className={`role-pill ${user.role === 'Staff' ? 'staff' : ''}`}>{roleLabel(user.role)}</span></td>
                     <td className="col-status" data-label="Status">
                       <span className={`status-badge ${user.accountStatus === 'Active' ? 'user-active' : 'user-inactive'}`}>{user.accountStatus}</span>
                       {user.mustChangePassword && <small className="cell-note">Temporary password</small>}
@@ -256,14 +256,14 @@ function ManageUsers({ Layout, setPath, basePath }) {
                 <label>Email Address *<input type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} maxLength={150} required /></label>
                 {isSuperAdmin && !editingSuperAdmin ? (
                   <>
-                    <label>Role *<select value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value })}><option>Staff</option><option>Administrator</option></select></label>
+                    <label>Role *<select value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value })}><option value="Staff">Technician</option><option>Administrator</option></select></label>
                     <label>Department *<select value={draft.departmentId} onChange={(event) => setDraft({ ...draft, departmentId: event.target.value })} required>
                       <option value="">Select department</option>
                       {activeDepartments.map((item) => <option key={item.departmentId} value={item.departmentId}>{item.code} — {item.name}</option>)}
                     </select></label>
                   </>
                 ) : (
-                  <label>Role<input value={`${selected.role} · ${departmentLabel(selected)}`} readOnly tabIndex={-1} /></label>
+                  <label>Role<input value={`${roleLabel(selected.role)} · ${departmentLabel(selected)}`} readOnly tabIndex={-1} /></label>
                 )}
               </div>
               <div className="subpanel">
@@ -295,7 +295,7 @@ function ManageUsers({ Layout, setPath, basePath }) {
           <section className="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="user-status-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="dialog-heading">
               <div><h2 id="user-status-title">{confirmStatus.accountStatus === 'Active' ? 'Deactivate' : 'Activate'} {confirmStatus.fullName}?</h2><p>{confirmStatus.username}</p></div>
-              <button className="dialog-close" onClick={() => setConfirmStatus(null)} aria-label="Close">×</button>
+              <button className="dialog-close" data-dialog-close onClick={() => setConfirmStatus(null)} aria-label="Close">×</button>
             </div>
             <div className={`info-callout ${confirmStatus.accountStatus === 'Active' ? 'danger-callout' : ''}`}>
               {confirmStatus.accountStatus === 'Active'

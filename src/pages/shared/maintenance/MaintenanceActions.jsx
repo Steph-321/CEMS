@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../../api/client.js'
+import { PhotoInput } from '../Photo.jsx'
 
-const emptyRepair = { actionPerformed: '', repairSteps: '', partsReplaced: '', repairCost: '', proposedOutcome: 'Repaired', unserviceableReason: '' }
+const emptyRepair = { actionPerformed: '', repairSteps: '', partsReplaced: '', repairCost: '', proposedOutcome: 'Repaired', unserviceableReason: '', evidenceFileName: '' }
 
 /**
  * The action panel on a request, showing only what the signed-in role may do at the current status.
@@ -50,7 +51,7 @@ function MaintenanceActions({ request, latestReport, isSuperAdmin, onDone }) {
         <div className="form-section-title">Oversight</div>
         {status === 'Unassigned' ? (
           <>
-            <p className="form-note">This request has no staff assigned. Assigning is the department Administrator's job; you can remind them.</p>
+            <p className="form-note">This request has no technician assigned. Assigning is the department Administrator's job; you can remind them.</p>
             {error && <p className="save-error" role="alert">{error}</p>}
             <button className="primary-action full-action" disabled={busy} onClick={() => run('notify-admin', undefined, `The ${request.departmentCode} administrators were notified.`)}>
               Notify {request.departmentCode} administrator
@@ -74,16 +75,16 @@ function MaintenanceActions({ request, latestReport, isSuperAdmin, onDone }) {
       {error && <p className="save-error" role="alert">{error}</p>}
 
       {canAssign && (
-        <form className="admin-form" onSubmit={(event) => { event.preventDefault(); run('assign', { staffUserId: Number(staffUserId), note }, 'Staff assigned.') }}>
-          <label>{request.assignedTo ? `Reassign (now: ${request.assignedTo})` : 'Assign a staff member'}
+        <form className="admin-form" onSubmit={(event) => { event.preventDefault(); run('assign', { staffUserId: Number(staffUserId), note }, 'Technician assigned.') }}>
+          <label>{request.assignedTo ? `Reassign (now: ${request.assignedTo})` : 'Assign a technician'}
             <select value={staffUserId} onChange={(event) => setStaffUserId(event.target.value)} required>
-              <option value="">Select staff</option>
+              <option value="">Select a technician</option>
               {staffOptions.filter((staff) => staff.userId !== request.assignedStaffUserId).map((staff) => (
                 <option key={staff.userId} value={staff.userId}>{staff.fullName} · {staff.openTasks} open task{staff.openTasks === 1 ? '' : 's'}</option>
               ))}
             </select>
           </label>
-          {staffOptions.length === 0 && <p className="form-note">No active Staff in {request.departmentCode} yet. Create one in User Management.</p>}
+          {staffOptions.length === 0 && <p className="form-note">No active technicians in {request.departmentCode} yet. Create one in User Management.</p>}
           <label>Note for the technician (optional)<input value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} /></label>
           <button className="primary-action" disabled={busy || !staffUserId}>{request.assignedTo ? 'Reassign' : 'Assign'}</button>
         </form>
@@ -99,7 +100,7 @@ function MaintenanceActions({ request, latestReport, isSuperAdmin, onDone }) {
           {open === 'repair' && (
             <form className="admin-form" onSubmit={(event) => {
               event.preventDefault()
-              run('repair-report', { ...repair, repairCost: repair.repairCost === '' ? null : Number(repair.repairCost) }, 'Repair report recorded. It is now waiting for your review.')
+              run('repair-report', { ...repair, repairCost: repair.repairCost === '' ? null : Number(repair.repairCost), evidenceFileName: repair.evidenceFileName || null }, 'Repair report recorded. It is now waiting for your review.')
             }}>
               <label>Action performed *<input value={repair.actionPerformed} onChange={(event) => setRepair({ ...repair, actionPerformed: event.target.value })} maxLength={150} required /></label>
               <label>Steps taken<textarea value={repair.repairSteps} onChange={(event) => setRepair({ ...repair, repairSteps: event.target.value })} /></label>
@@ -109,6 +110,7 @@ function MaintenanceActions({ request, latestReport, isSuperAdmin, onDone }) {
               {repair.proposedOutcome === 'Unserviceable' && (
                 <label>Why it cannot be repaired *<input value={repair.unserviceableReason} onChange={(event) => setRepair({ ...repair, unserviceableReason: event.target.value })} required /></label>
               )}
+              <PhotoInput label="Evidence photo (optional)" onChange={(evidenceFileName) => setRepair((current) => ({ ...current, evidenceFileName }))} />
               <button className="primary-action" disabled={busy}>Submit repair report</button>
             </form>
           )}

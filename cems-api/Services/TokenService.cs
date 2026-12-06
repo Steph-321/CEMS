@@ -8,6 +8,8 @@ namespace cems_api.Services
 {
     public class TokenService
     {
+        public const string MustChangePasswordClaim = "must_change_password";
+
         private readonly IConfiguration _config;
 
         public TokenService(IConfiguration config)
@@ -25,6 +27,8 @@ namespace cems_api.Services
                 new Claim(JwtRegisteredClaimNames.Email,user.Email),
                 new Claim(ClaimTypes.Role,              roleName),
                 new Claim(JwtRegisteredClaimNames.Jti,  Guid.NewGuid().ToString()),
+                // Temporary-password accounts may only change their password (see Program.cs).
+                new Claim(MustChangePasswordClaim,      user.MustChangePassword ? "true" : "false"),
             };
 
             var key   = new SymmetricSecurityKey(

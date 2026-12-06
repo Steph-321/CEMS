@@ -12,7 +12,8 @@ namespace cems_api.Controllers
     /// <summary>
     /// User accounts.
     /// - SuperAdmin sees and manages every account, and creates Administrators and Staff.
-    /// - An Administrator sees and manages only the Staff accounts they created, always in their own department.
+    /// - An Administrator sees and manages the Staff (technician) accounts of their own department,
+    ///   whoever created them, and creates new ones only there.
     /// - Accounts are never deleted; they are deactivated (AccountStatus = Deactivated) and can be reactivated.
     /// - SuperAdmin accounts are only created with "dotnet run -- init-admin".
     /// </summary>
@@ -82,6 +83,8 @@ namespace cems_api.Controllers
             if (request.Role == Roles.Administrator && string.IsNullOrWhiteSpace(department.DepartmentHead))
                 department.DepartmentHead = user.FullName;
 
+            LogActivity(caller.UserId, "Account Created", $"{request.Role} account {username} ({user.FullName}) was created in {department.Code}.",
+                departmentId: department.DepartmentId);
             await Db.SaveChangesAsync();
             return Ok(await Db.Users.Where(u => u.UserId == user.UserId).Select(ToDto).FirstAsync());
         }
@@ -123,6 +126,7 @@ namespace cems_api.Controllers
                 }
             }
 
+            LogActivity(caller.UserId, "Account Updated", $"Account {user.Username} ({user.FullName}) was updated.", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
             return Ok(await Db.Users.Where(u => u.UserId == id).Select(ToDto).FirstAsync());
         }
@@ -143,7 +147,21 @@ namespace cems_api.Controllers
             var user = await Visible(caller).FirstOrDefaultAsync(u => u.UserId == id);
             if (user is null) return NotFound(new { message = "User not found." });
 
+            if (status == "Deactivated")
+            {
+                // A deactivated technician cannot finish their repairs, so those must be reassigned first.
+                var openWork = await Db.MaintenanceAssignments
+                    .Where(a => a.StaffUserId == id && a.AssignmentStatus == "Active")
+                    .Join(Db.MaintenanceRequests.Where(r => r.RequestStatus == "Assigned" || r.RequestStatus == "In Progress" || r.RequestStatus == "For Review"),
+                        a => a.RequestId, r => r.RequestId, (a, r) => r.RequestCode)
+                    .ToListAsync();
+                if (openWork.Count > 0)
+                    return Fail(409, $"{user.FullName} is still assigned to {string.Join(", ", openWork)}. Reassign or close them first.");
+            }
+
             user.AccountStatus = status;
+            LogActivity(caller.UserId, status == "Active" ? "Account Activated" : "Account Deactivated",
+                $"Account {user.Username} ({user.FullName}) was {(status == "Active" ? "activated" : "deactivated")}.", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
             return NoContent();
         }
@@ -164,16 +182,17 @@ namespace cems_api.Controllers
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.TemporaryPassword);
             user.MustChangePassword = true;
+            LogActivity(caller.UserId, "Password Reset", $"A temporary password was set for {user.Username} ({user.FullName}).", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
             return NoContent();
         }
 
         // ── Helpers ──────────────────────────────────────────
 
-        /// <summary>SuperAdmin: every account. Administrator: only the Staff accounts they created.</summary>
+        /// <summary>SuperAdmin: every account. Administrator: the Staff (technician) accounts of their department.</summary>
         private IQueryable<Users> Visible(Caller caller) => caller.IsSuperAdmin
             ? Db.Users
-            : Db.Users.Where(u => u.CreatedByUserId == caller.UserId && u.Role!.RoleName == Roles.Staff);
+            : Db.Users.Where(u => u.DepartmentId == caller.DepartmentId && u.Role!.RoleName == Roles.Staff);
 
         private static readonly Expression<Func<Users, UserDto>> ToDto = u => new UserDto
         {
