@@ -71,6 +71,15 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Keep a local development database in sync with the checked-in EF migrations.
+// Production deployments should apply migrations as part of their deployment process.
+if (app.Environment.IsDevelopment())
+{
+    await using var migrationScope = app.Services.CreateAsyncScope();
+    var db = migrationScope.ServiceProvider.GetRequiredService<CemsDbContext>();
+    await db.Database.MigrateAsync();
+}
+
 // ── Middleware ────────────────────────────────────────────
 if (app.Environment.IsDevelopment())
 {
