@@ -245,10 +245,12 @@ namespace cems_api.Controllers
 
             var equipment = await Db.Equipment.AsNoTracking()
                 .Where(e => e.EquipmentId == input.EquipmentId && !e.IsArchived)
-                .Select(e => new { e.DepartmentId })
+                .Select(e => new { e.DepartmentId, e.AvailabilityStatus })
                 .FirstOrDefaultAsync();
             if (equipment is null || !caller.CanAccessDepartment(equipment.DepartmentId))
                 return (null, Fail(400, "Select equipment from your department."));
+            if (equipment.AvailabilityStatus == "Retired")
+                return (null, Fail(409, "This equipment is retired, so it can no longer be scheduled."));
 
             var coordinator = await Db.Users.AsNoTracking()
                 .Where(u => u.UserId == input.CoordinatorUserId && u.AccountStatus == "Active")

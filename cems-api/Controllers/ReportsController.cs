@@ -38,8 +38,7 @@ namespace cems_api.Controllers
             var equipment = Db.Equipment.AsNoTracking().Where(e => !e.IsArchived);
             if (departmentId is not null) equipment = equipment.Where(e => e.DepartmentId == departmentId);
 
-            var approvedLogs = Db.MaintenanceLogs.Where(l => l.RepairCost != null
-                && (l.RequestId == null || Db.MaintenanceRequests.Any(r => r.RequestId == l.RequestId && ClosedWithRepair.Contains(r.RequestStatus))));
+            var approvedLogs = ApprovedRepairLogs();
 
             var assets = await equipment
                 .OrderBy(e => e.AssetCode)
@@ -77,9 +76,7 @@ namespace cems_api.Controllers
                     r.RequestStatus,
                     r.SubmittedAt,
                     r.ClosedAt,
-                    RepairCost = ClosedWithRepair.Contains(r.RequestStatus)
-                        ? Db.MaintenanceLogs.Where(l => l.RequestId == r.RequestId).Sum(l => (decimal?)l.RepairCost) ?? 0
-                        : 0,
+                    RepairCost = approvedLogs.Where(l => l.RequestId == r.RequestId).Sum(l => (decimal?)l.RepairCost) ?? 0,
                     Technician = Db.MaintenanceAssignments
                         .Where(a => a.RequestId == r.RequestId && a.AssignmentStatus == "Active")
                         .Select(a => Db.Users.Where(u => u.UserId == a.StaffUserId).Select(u => u.FullName).FirstOrDefault())
