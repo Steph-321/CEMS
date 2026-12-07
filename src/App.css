@@ -3453,6 +3453,78 @@
   cursor: default;
 }
 
+/* Inventory toolbar controls: keep labels and native select arrows from colliding. */
+.staff-dashboard-stage .staff-inventory-toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 10px;
+}
+
+.staff-dashboard-stage .staff-inventory-toolbar > p {
+  flex: 1 1 150px;
+}
+
+.staff-dashboard-stage .staff-inventory-sort {
+  flex: 0 0 auto;
+  min-height: 42px;
+  gap: 8px;
+  border-color: #dfe5ec;
+  border-radius: 11px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.staff-dashboard-stage .staff-inventory-sort select {
+  width: 128px;
+  min-width: 128px;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.staff-dashboard-stage .staff-inventory-reset {
+  min-height: 42px !important;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #fecdd3;
+  border-radius: 10px;
+  background: #fff7f7;
+  padding: 0 11px;
+  color: #b81f27;
+  white-space: nowrap;
+}
+
+.staff-dashboard-stage .staff-inventory-reset:hover {
+  border-color: #fda4af;
+  background: #fff0f1;
+}
+
+@media (max-width: 520px) {
+  .staff-dashboard-stage .staff-inventory-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+  }
+
+  .staff-dashboard-stage .staff-inventory-toolbar > p {
+    grid-column: 1 / -1;
+  }
+
+  .staff-dashboard-stage .staff-inventory-sort {
+    min-width: 0;
+  }
+
+  .staff-dashboard-stage .staff-inventory-sort select {
+    width: 118px;
+    min-width: 118px;
+  }
+
+  .staff-dashboard-stage .staff-inventory-reset {
+    justify-self: end;
+  }
+}
+
 .staff-inventory-export-actions {
   min-height: 42px;
   display: flex;
@@ -10993,6 +11065,13 @@ color: #fff;
   box-shadow: none;
   padding: 18px 0 4px;
 }
+
+/* Dashboard order: welcome, next action, equipment health, then the task panels. */
+.staff-dashboard-stage .staff-welcome-card { order: 1; }
+.staff-dashboard-stage .staff-dashboard-next-action { order: 2; }
+.staff-dashboard-stage .staff-dashboard-health { order: 3; }
+.staff-dashboard-stage .staff-notice-section,
+.staff-dashboard-stage .staff-dashboard-activity { order: 4; }
 
 .staff-dashboard-next-action {
   display: grid;
