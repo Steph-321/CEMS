@@ -22,7 +22,6 @@ namespace cems_api.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-<<<<<<< HEAD
             modelBuilder.Entity("cems_api.Models.GoogleOAuthState", b =>
                 {
                     b.Property<string>("StateHash")
@@ -55,10 +54,7 @@ namespace cems_api.Migrations
                     b.ToTable("GoogleOAuthToken", (string)null);
                 });
 
-            modelBuilder.Entity("cems_api.Models.AssetActivityLog", b =>
-=======
             modelBuilder.Entity("cems_api.Models.Department", b =>
->>>>>>> 850e62d173f7d8fbba5bd15ae5df9ed933ee6069
                 {
                     b.Property<int>("DepartmentId")
                         .ValueGeneratedOnAdd()
