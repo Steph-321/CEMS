@@ -1,10 +1,9 @@
 // Values must match the CHECK constraints in CemsDbContext and the lists in EquipmentController.
 export const conditions = ['Good', 'Fair', 'Needs Repair', 'Unserviceable']
 export const statuses = ['Available', 'Under Maintenance', 'Out of Service', 'Retired']
+// The only statuses a person sets by hand; Under Maintenance and Retired come from the maintenance and retirement workflows.
+export const manualStatuses = ['Available', 'Out of Service']
 export const warrantyCoverageOptions = ['1 year', '2 years', '3 years', '5 years', 'No warranty', 'Unknown']
-export const defaultLocations = [
-  'BSIT Department / Faculty', 'Computer Laboratory 1', 'Computer Laboratory 2', 'Computer Laboratory 3', 'Media Room', 'Office',
-]
 export const maxUnitsPerSave = 200
 
 /** Today's date in the user's time zone as YYYY-MM-DD (toISOString would give the UTC date). */

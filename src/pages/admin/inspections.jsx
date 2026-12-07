@@ -1,11 +1,8 @@
 import AdminLayout from './adminLayout.jsx'
+import Shared from '../shared/Inspections.jsx'
 
-function Inspections({ setPath }) {
-  const rows = [['INS-001', 'Desktop Computer', 'November 24, 2026', 'Passed', 'December 24, 2026'], ['INS-002', 'LCD Monitor', 'November 23, 2026', 'Pending', 'February 23, 2027']]
-  return (
-    <AdminLayout setPath={setPath} active="inspections" title="Inspections" subtitle="Scheduled and completed inspections" actions={<button className="primary-action" disabled title="Not available yet">+ Schedule Inspection</button>}>
-      <section className="admin-panel"><div className="data-table"><table><thead><tr><th>Inspection</th><th>Equipment</th><th>Scheduled</th><th>Outcome</th><th>Next Inspection</th></tr></thead><tbody>{rows.map((row) => <tr key={row[0]}>{row.map((cell, index) => <td key={cell}>{index === 3 ? <span className="status-badge maintenance">{cell}</span> : cell}</td>)}</tr>)}</tbody></table></div></section>
-    </AdminLayout>
-  )
+function Page(props) {
+  return <Shared Layout={AdminLayout} basePath="/admin" {...props} />
 }
-export default Inspections
+
+export default Page

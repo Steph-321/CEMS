@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PhotoInput } from '../shared/Photo.jsx'
 import StaffLayout, { StaffIcon } from './StaffLayout.jsx'
 import { useStaffData } from './useStaffData.js'
 import { STATUS_CONFIG } from './staffStatusConfig.js'
@@ -36,12 +37,18 @@ function Scan({ setPath }) {
   const [reportOpen, setReportOpen] = useState(manualReportOnMount)
   const [reportMounted, setReportMounted] = useState(manualReportOnMount)
   const [reportClosing, setReportClosing] = useState(false)
+  const [reportFabVisible, setReportFabVisible] = useState(true)
   const [cameraState, setCameraState] = useState('idle')
   const [cameraMessage, setCameraMessage] = useState('')
   const [issue, setIssue] = useState('Hardware Failure')
   const [severity, setSeverity] = useState('Medium')
   const [description, setDescription] = useState('')
   const [additionalDetails, setAdditionalDetails] = useState('')
+  const [photoFileName, setPhotoFileName] = useState('')
+  const [manualAssetName, setManualAssetName] = useState('')
+  const [manualAssetTag, setManualAssetTag] = useState('')
+  const [manualSerialNumber, setManualSerialNumber] = useState('')
+  const [manualLocation, setManualLocation] = useState('')
   const [additionalOpen, setAdditionalOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [reportError, setReportError] = useState('')
@@ -71,6 +78,15 @@ function Scan({ setPath }) {
       block: 'start',
     })
   }, [reportOpen])
+
+  useEffect(() => {
+    const notifications = document.querySelector('.staff-notifications')
+    if (!notifications) return undefined
+    const handleScroll = () => setReportFabVisible(notifications.scrollTop <= 8)
+    handleScroll()
+    notifications.addEventListener('scroll', handleScroll, { passive: true })
+    return () => notifications.removeEventListener('scroll', handleScroll)
+  }, [])
 
   const navigate = (path) => {
     window.history.pushState({}, '', path)
@@ -141,7 +157,7 @@ function Scan({ setPath }) {
   const startCamera = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraState('error')
-      setCameraMessage('Camera access requires HTTPS or localhost. Open this site securely, or use manual asset lookup.')
+      setCameraMessage('Camera access requires HTTPS or localhost. Open this site securely, or use manual equipment lookup.')
       return
     }
 
@@ -174,7 +190,7 @@ function Scan({ setPath }) {
             callbackControls?.stop()
             scannerControlsRef.current = null
             setCameraState('error')
-            setCameraMessage('QR scanning stopped unexpectedly. Try again or use manual asset lookup.')
+            setCameraMessage('QR scanning stopped unexpectedly. Try again or use manual equipment lookup.')
           }
         },
       )
@@ -193,9 +209,9 @@ function Scan({ setPath }) {
       scannerControlsRef.current = null
       setCameraState('error')
       if (error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError')) {
-        setCameraMessage('Camera access was denied. Allow camera access in your browser settings, or use manual asset lookup.')
+        setCameraMessage('Camera access was denied. Allow camera access in your browser settings, or use manual equipment lookup.')
       } else if (error instanceof Error && error.name === 'NotFoundError') {
-        setCameraMessage('No camera was found. Use manual asset lookup instead.')
+        setCameraMessage('No camera was found. Use manual equipment lookup instead.')
       } else if (error instanceof Error && error.name === 'NotReadableError') {
         setCameraMessage('Your camera is already in use by another app. Close it and try again.')
       } else {
@@ -216,7 +232,7 @@ function Scan({ setPath }) {
     event.preventDefault()
     const query = assetTag.trim()
     if (!query) {
-      setLookupMessage('Enter an asset ID or serial number to search.')
+      setLookupMessage('Enter an equipment ID or serial number to search.')
       return
     }
 
@@ -225,7 +241,7 @@ function Scan({ setPath }) {
     setAssetTag(match?.id || query)
     setLookupMessage(match
       ? `${match.name} found in ${match.location}.`
-      : `No item matches “${query}” in your department. Check the asset ID or serial number.`)
+      : `No item matches “${query}” in your department. Check the equipment ID or serial number.`)
     setReportError('')
     setSuggestionsOpen(false)
   }
@@ -263,8 +279,15 @@ function Scan({ setPath }) {
     try {
       const ticket = await createTask({
         assetId: asset?.id || assetTag,
+        manualAsset: !asset ? {
+          name: manualAssetName,
+          assetTag: manualAssetTag,
+          serialNumber: manualSerialNumber,
+          location: manualLocation,
+        } : null,
         issue,
         severity,
+        photoFileName,
         description: [description.trim(), additionalDetails.trim()].filter(Boolean).join('\n\n'),
       })
       navigate(`/staff/notifications/${ticket.id}`)
@@ -290,8 +313,20 @@ function Scan({ setPath }) {
       activePath="scan"
     >
       <div className="staff-view-heading">
-        <div><h1>Scan equipment</h1><p>Scan a label or type an asset ID to see the item.</p></div>
+        <div><h1>Scan equipment</h1><p>Scan a label or type an equipment ID to see the item.</p></div>
       </div>
+
+      <button
+        type="button"
+        className={`staff-scan-fab${reportFabVisible && !reportOpen && !reportClosing ? ' visible' : ''}`}
+        onClick={openReport}
+        aria-label="Add equipment report"
+        aria-hidden={reportOpen}
+        tabIndex={reportOpen ? -1 : 0}
+      >
+        <span aria-hidden="true">+</span>
+        <strong>Report</strong>
+      </button>
 
       <section className="staff-scan-camera-card" aria-label="QR code scanner">
         <div className={`staff-scan-camera-stage ${cameraIsActive ? 'active' : ''} state-${cameraState}`}>
@@ -331,7 +366,7 @@ function Scan({ setPath }) {
       </section>
 
       <form className="staff-report-form staff-scan-form" onSubmit={lookupAsset}>
-        <label>Find by asset ID or serial number
+        <label>Find by equipment ID or serial number
           <div
             className="staff-scan-lookup-wrap"
             onBlur={(event) => {
@@ -352,7 +387,7 @@ function Scan({ setPath }) {
                   setSuggestionsOpen(true)
                 }}
                 placeholder="e.g. AST-001 or serial number"
-                aria-label="Asset ID or serial number"
+                aria-label="Equipment ID or serial number"
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={suggestionsOpen && serialSuggestions.length > 0}
@@ -407,21 +442,43 @@ function Scan({ setPath }) {
       )}
 
       {reportMounted && (
-        <section
-          ref={reportPanelRef}
-          className={`staff-scan-report ${reportClosing ? 'closing' : ''}`}
-          aria-label="Maintenance report details"
-          aria-hidden={reportClosing}
-          inert={reportClosing}
-        >
+        <div className={`staff-scan-modal-backdrop ${reportClosing ? 'closing' : ''}`} onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeReport()
+        }}>
+          <section
+            ref={reportPanelRef}
+            className={`staff-scan-report ${reportClosing ? 'closing' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="staff-scan-report-title"
+            aria-hidden={reportClosing}
+            inert={reportClosing}
+          >
           <form className="staff-report-form" onSubmit={saveReport}>
             <div className="staff-scan-form-heading">
-              <span><strong>Report details</strong><small>Required fields are marked with *</small></span>
+              <span><strong id="staff-scan-report-title">Report an issue</strong><small>Required fields are marked with *</small></span>
+              <button type="button" className="staff-scan-modal-close" onClick={closeReport} aria-label="Close report form">×</button>
             </div>
             {asset ? (
               <p className="staff-scan-report-asset"><strong>{asset.name}</strong><small>{asset.id} · {asset.location}</small></p>
             ) : (
-              <p className="staff-scan-error" role="alert">Look up or scan the item first. Reports can only be filed for registered equipment.</p>
+              <div className="staff-scan-manual-asset">
+                <p className="staff-scan-manual-note">This equipment is not in the system yet. Add its details so your administrator can identify it.</p>
+                <div className="staff-scan-manual-grid">
+                  <label>Equipment name *
+                    <input value={manualAssetName} onChange={(event) => setManualAssetName(event.target.value)} placeholder="e.g. Dell Latitude laptop" required />
+                  </label>
+                  <label>Asset/tag ID *
+                    <input value={manualAssetTag} onChange={(event) => setManualAssetTag(event.target.value)} placeholder="e.g. PC-UNREGISTERED-01" required />
+                  </label>
+                  <label>Serial number
+                    <input value={manualSerialNumber} onChange={(event) => setManualSerialNumber(event.target.value)} placeholder="From the device label" />
+                  </label>
+                  <label>Location
+                    <input value={manualLocation} onChange={(event) => setManualLocation(event.target.value)} placeholder="e.g. Computer Laboratory 1" />
+                  </label>
+                </div>
+              </div>
             )}
             <label>Issue category *
               <select value={issue} onChange={(event) => setIssue(event.target.value)}>
@@ -451,14 +508,16 @@ function Scan({ setPath }) {
                 <textarea value={additionalDetails} onChange={(event) => setAdditionalDetails(event.target.value)} placeholder="Add any other useful information" />
               </label>
             )}
+            <PhotoInput label="Photo of the problem (optional)" onChange={setPhotoFileName} />
             {reportError && <p className="staff-scan-error" role="alert">{reportError}</p>}
-            <button type="submit" disabled={!asset || sending}>{sending ? 'Sending…' : 'Send report'}</button>
+            <button type="submit" disabled={(!asset && (!manualAssetName.trim() || !manualAssetTag.trim())) || sending}>{sending ? 'Sending…' : 'Send report'}</button>
             <button type="button" className="staff-scan-more-details" onClick={closeReport}>Cancel</button>
             <button type="button" className="staff-scan-more-details" onClick={() => setAdditionalOpen((open) => !open)}>
               {additionalOpen ? 'Hide additional details' : 'Provide further details'}
             </button>
           </form>
-        </section>
+          </section>
+        </div>
       )}
     </StaffLayout>
   )

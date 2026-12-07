@@ -33,8 +33,8 @@ namespace cems_api.Controllers
     [Authorize(Roles = $"{Roles.SuperAdmin},{Roles.Administrator}")]
     public class RetirementAssessmentController : ApiControllerBase
     {
-        // Same rules as the Financial & Retirement report (src/pages/shared/reports/reportMath.js).
-        private const decimal RepairRatioThreshold = 0.5m;
+        // Same rules as the Financial & Retirement report (src/pages/shared/reports/reportMath.js);
+        // the repair-ratio threshold comes from System Settings.
         private static readonly string[] ClosedWithRepair = { "Completed", "Unserviceable" };
         private static readonly string[] OpenRequestStatuses = { "Unassigned", "Assigned", "In Progress", "For Review" };
 
@@ -75,11 +75,12 @@ namespace cems_api.Controllers
 
             var assets = await CandidateRows(equipment.Where(e => !e.IsArchived && e.AvailabilityStatus != "Retired")).ToListAsync();
             var today = DateOnly.FromDateTime(DateTime.Today);
+            var threshold = (await GetSettingsAsync()).RepairRatioThreshold;
             var candidates = assets.Select(c => new
             {
                 c.EquipmentId, c.AssetCode, c.EquipmentName, c.DepartmentCode, c.Category, c.AssetDate,
                 c.AcquisitionCost, c.UsefulLifeYears, c.Condition, c.AvailabilityStatus, c.RepairCost, c.InReview,
-                Reasons = Reasons(c.AcquisitionCost, c.RepairCost, c.AssetDate, c.UsefulLifeYears, c.Condition, c.AvailabilityStatus, today),
+                Reasons = Reasons(c.AcquisitionCost, c.RepairCost, c.AssetDate, c.UsefulLifeYears, c.Condition, c.AvailabilityStatus, today, threshold),
             }).OrderByDescending(c => c.Reasons.Count).ThenBy(c => c.AssetCode).ToList();
 
             return Ok(new { Assessments = assessments, Candidates = candidates });
@@ -109,7 +110,8 @@ namespace cems_api.Controllers
             }
 
             var row = await CandidateRows(Db.Equipment.Where(e => e.EquipmentId == equipment.EquipmentId)).FirstAsync();
-            var reasons = Reasons(row.AcquisitionCost, row.RepairCost, row.AssetDate, row.UsefulLifeYears, row.Condition, row.AvailabilityStatus, DateOnly.FromDateTime(DateTime.Today));
+            var reasons = Reasons(row.AcquisitionCost, row.RepairCost, row.AssetDate, row.UsefulLifeYears, row.Condition, row.AvailabilityStatus, DateOnly.FromDateTime(DateTime.Today),
+                (await GetSettingsAsync()).RepairRatioThreshold);
             var recommendation = reasons.Count == 0 ? "No retirement criteria met" : string.Join("; ", reasons);
 
             var assessment = new RetirementAssessment
@@ -224,10 +226,10 @@ namespace cems_api.Controllers
             public bool InReview { get; set; }
         }
 
-        internal static List<string> Reasons(decimal cost, decimal repairCost, DateOnly assetDate, int? usefulLife, string condition, string status, DateOnly today)
+        internal static List<string> Reasons(decimal cost, decimal repairCost, DateOnly assetDate, int? usefulLife, string condition, string status, DateOnly today, decimal repairRatioThreshold)
         {
             var reasons = new List<string>();
-            if (cost > 0 && repairCost / cost >= RepairRatioThreshold) reasons.Add($"Repairs at {Math.Round(repairCost / cost * 100)}% of cost");
+            if (cost > 0 && repairCost / cost >= repairRatioThreshold) reasons.Add($"Repairs at {Math.Round(repairCost / cost * 100)}% of cost");
             if (usefulLife > 0 && assetDate.AddYears(usefulLife.Value) <= today) reasons.Add("Past useful life");
             if (condition == "Unserviceable" || status == "Out of Service") reasons.Add("Unserviceable");
             return reasons;

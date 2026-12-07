@@ -1,8 +1,8 @@
-import { conditions, localToday, maxUnitsPerSave, statuses } from './equipmentForm.js'
+import { conditions, localToday, manualStatuses as statuses, maxUnitsPerSave } from './equipmentForm.js'
 
 // Column headers of the downloadable template. parseCsv lower-cases headers, so matching ignores case.
 export const templateHeaders = [
-  'Equipment Name', 'Category', 'Brand', 'Model', 'Serial Number', 'Staff Asset Tag', 'Department', 'Location',
+  'Equipment Name', 'Category', 'Brand', 'Model', 'Serial Number', 'Staff Equipment Tag', 'Department', 'Location',
   'Date Received', 'Unit Cost', 'Condition', 'Availability Status', 'Warranty Expiry', 'Warranty Coverage',
   'Useful Life (years)', 'Residual Value', 'Delivery Reference',
 ]
@@ -98,7 +98,7 @@ export function buildImportRows(csvRows, { categories, departments, canChooseDep
         brand: text('Brand'),
         model: text('Model'),
         serialNumber: text('Serial Number'),
-        staffAssetTag: text('Staff Asset Tag'),
+        staffAssetTag: text('Staff Equipment Tag') || text('Staff Asset Tag'),
         location: text('Location'),
         assetDate,
         acquisitionCost: Number.isNaN(cost) ? 0 : cost ?? 0,

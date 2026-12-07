@@ -193,7 +193,7 @@ function Profile({ setPath }) {
               <>
                 <div className="staff-profile-identity">
                   <div className="staff-profile-avatar">{initials}</div>
-                  <div><h2>{name}</h2><p>{email}</p><span className="staff-profile-role">Staff account</span></div>
+                  <div><h2>{name}</h2><p>{email}</p><span className="staff-profile-role">Technician</span></div>
                 </div>
                 <button type="button" className="staff-profile-row-action" onClick={() => changePage('password')}>
                   Change Password
@@ -319,32 +319,29 @@ function PolicyPage({ page, onBack }) {
     <div className="staff-subpage">
       <button type="button" className="staff-profile-back" onClick={onBack}><span aria-hidden="true">←</span> Back to Profile</button>
       <div className="staff-view-heading"><div><h1>{isPrivacy ? 'Privacy Policy' : 'Terms of Service'}</h1></div></div>
-      <p className="staff-policy-draft">Draft — For campus review</p>
       {isPrivacy ? (
         <article className="staff-policy-card">
-          <h2>Information in CEMS</h2>
-          <p>The system may contain account names and email addresses, equipment identifiers, issue descriptions, attachments, repair notes, assignments, and inspection records.</p>
-          <h2>Why it is used</h2>
-          <p>This information supports identifying equipment, coordinating maintenance, reviewing safety, and attributing work to the staff member who recorded it.</p>
-          <h2>Access and responsibilities</h2>
-          <p>Access should follow campus-assigned roles. Staff report issues, assign follow-up, and update equipment records only as needed. Protect your sign-in details and avoid recording unnecessary personal information.</p>
-          <h2>Questions and corrections</h2>
-          <p>If a record appears inaccurate or you have a privacy question, use your campus’s established support process. A designated contact may request procedure review or confirm policy requirements.</p>
-          <h2>Before publication</h2>
-          <p>Campus reviewers should establish retention, security, sharing arrangements, and request-handling procedures before publishing this policy.</p>
+          <h2>What CEMS stores about you</h2>
+          <p>Your full name, username, email address, role and department; when you last signed in; and the work you record: problem reports, repair reports, inspection results, schedules and any photos you attach.</p>
+          <h2>Why</h2>
+          <p>To identify equipment, coordinate repairs and inspections, and show who did each piece of work. Every action is written to an activity log that your department Administrator and the SuperAdmin can read.</p>
+          <h2>Who can see it</h2>
+          <p>Only signed-in CEMS users. Administrators see their own department; the SuperAdmin sees every department. Photos are kept on the campus server and open only for signed-in users.</p>
+          <h2>How long it is kept</h2>
+          <p>Records are archived, not deleted, so the equipment's maintenance history stays complete. Your password is stored only as a one-way hash; nobody can read it.</p>
+          <h2>Corrections</h2>
+          <p>You can change your own name, email and password on your profile. For anything else, ask your department Administrator.</p>
         </article>
       ) : (
         <article className="staff-policy-card">
           <h2>Using your account</h2>
-          <p>Use your CEMS account for authorized campus equipment work. Keep your sign-in details private and sign out when you finish on a shared device.</p>
+          <p>Use your CEMS account only for campus equipment work. Keep your password private and sign out when you finish on a shared device.</p>
           <h2>Accurate records</h2>
-          <p>Provide clear, accurate equipment and maintenance information. Update only records you are authorized to manage.</p>
+          <p>Record what you actually checked and did. Repair and inspection reports are reviewed by your Administrator and kept in the equipment's history.</p>
           <h2>Responsible access</h2>
-          <p>Do not attempt to access another person’s account or use CEMS to disrupt services, misuse records, or disclose information without authorization.</p>
-          <h2>Campus administration</h2>
-          <p>Account access and data handling remain subject to campus policies. Contact your administrator if your account or a record needs attention.</p>
-          <h2>Service status</h2>
-          <p>Features and information may change as the campus reviews and updates the system.</p>
+          <p>Do not use another person's account or try to open records outside your role or department.</p>
+          <h2>Account changes</h2>
+          <p>Your Administrator creates, edits and deactivates technician accounts. Contact them if your account or a record needs attention.</p>
         </article>
       )}
     </div>
@@ -397,7 +394,7 @@ function ProfileModal({ type, onClose, onConfirm }) {
         <h2 id="staff-profile-modal-title">{content.title}</h2>
         <p>{content.message}</p>
         <div className="staff-profile-modal-actions">
-          {content.cancel && <button type="button" className="staff-profile-modal-secondary" onClick={onClose}>{content.cancel}</button>}
+          {content.cancel && <button type="button" className="staff-profile-modal-secondary" data-dialog-close onClick={onClose}>{content.cancel}</button>}
           <button type="button" className={type === 'logout' || type === 'discard-profile' ? 'staff-profile-modal-danger' : 'staff-profile-modal-primary'} onClick={onConfirm}>{content.confirm}</button>
         </div>
       </section>

@@ -57,7 +57,7 @@ function BulkUnits({ serials, onChange, unitCost, nextCode }) {
         </div>
       </div>
       <p className="form-note">
-        Each unit gets the asset code shown below automatically. That is what its QR label holds, so there is nothing to type.
+        Each unit gets the equipment code shown below automatically. That is what its QR label holds, so there is nothing to type.
         The manufacturer serial number (from the device's sticker) is optional and can be added later. To fill serials quickly,
         click the first box and scan each unit's barcode; the cursor moves down by itself.
       </p>
@@ -78,7 +78,7 @@ function BulkUnits({ serials, onChange, unitCost, nextCode }) {
 
       <div className="data-table bulk-units-table">
         <table>
-          <thead><tr><th>#</th><th>ASSET CODE (QR)</th><th>MANUFACTURER SERIAL NO. (OPTIONAL)</th><th>CHECK</th></tr></thead>
+          <thead><tr><th>#</th><th>EQUIPMENT CODE (QR)</th><th>MANUFACTURER SERIAL NO. (OPTIONAL)</th><th>CHECK</th></tr></thead>
           <tbody>
             {serials.map((serial, index) => {
               const isRepeated = repeated.has(serial.trim().toLowerCase())

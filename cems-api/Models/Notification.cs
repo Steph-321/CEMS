@@ -14,6 +14,9 @@ namespace cems_api.Models
 
         public int? RequestId { get; set; }
 
+        /// <summary>The calendar schedule a Schedule notification is about.</summary>
+        public int? ScheduleId { get; set; }
+
         /// <summary>Maintenance, Warranty, Audit, Inspection, System</summary>
         public string NotificationType { get; set; } = string.Empty;
 

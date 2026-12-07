@@ -1,8 +1,8 @@
 import SuperAdminLayout from './superAdminLayout.jsx'
-import SharedMaintenance from '../shared/maintenance/Maintenance.jsx'
+import Shared from '../shared/maintenance/Maintenance.jsx'
 
-function Maintenance({ setPath }) {
-  return <SharedMaintenance Layout={SuperAdminLayout} setPath={setPath} />
+function Page(props) {
+  return <Shared Layout={SuperAdminLayout} basePath="/superadmin" {...props} />
 }
 
-export default Maintenance
+export default Page

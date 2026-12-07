@@ -86,13 +86,12 @@ builder.Services.AddScoped<GoogleAuthorizationCodeFlow>(services =>
 
 // ── Services ──────────────────────────────────────────────
 builder.Services.AddScoped<TokenService>();
-<<<<<<< HEAD
 builder.Services.AddScoped<IGoogleOAuthService, GoogleOAuthService>();
 builder.Services.AddScoped<IGoogleOAuthStateStore, GoogleOAuthStateStore>();
 builder.Services.AddScoped<IGoogleEmailService, GoogleEmailService>();
 builder.Services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
-builder.Services.AddControllers();
-=======
+builder.Services.AddSingleton<FileStorage>();
+builder.Services.AddHostedService<ScheduleAlertService>();
 // All DateTimes are stored in UTC. SQL Server hands them back without a time zone, so mark them
 // as UTC when sending JSON ("...Z"); the browser then shows them in the user's local time.
 builder.Services.AddControllers()
@@ -114,6 +113,15 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Keep a local development database in sync with the checked-in EF migrations.
+// Production deployments should apply migrations as part of their deployment process.
+if (app.Environment.IsDevelopment())
+{
+    await using var migrationScope = app.Services.CreateAsyncScope();
+    var db = migrationScope.ServiceProvider.GetRequiredService<CemsDbContext>();
+    await db.Database.MigrateAsync();
+}
+
 // ── Middleware ────────────────────────────────────────────
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -126,6 +134,22 @@ if (app.Environment.IsDevelopment())
 app.UseCors("AllowFrontend");
 app.UseHttpsRedirection();
 app.UseAuthentication();
+
+// A temporary password must be replaced before anything else: the token says so (TokenService),
+// and every endpoint except "who am I" and "change password" refuses until it is done.
+string[] allowedWithTemporaryPassword = { "/api/auth/me", "/api/auth/change-password" };
+app.Use(async (context, next) =>
+{
+    if (context.User.FindFirst(TokenService.MustChangePasswordClaim)?.Value == "true"
+        && !allowedWithTemporaryPassword.Any(path => context.Request.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { message = "Change your temporary password before continuing.", mustChangePassword = true });
+        return;
+    }
+    await next();
+});
+
 app.UseAuthorization();
 app.MapControllers();
 app.Run();

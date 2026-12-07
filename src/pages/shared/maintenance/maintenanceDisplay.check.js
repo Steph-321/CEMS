@@ -14,6 +14,7 @@ const requests = [
 assert.equal(isOverdue(requests[0]), true)
 assert.equal(isOverdue(requests[1]), false)
 assert.equal(isOverdue(requests[4]), false, 'assigned work is never overdue, however old')
+assert.equal(isOverdue(requests[1], 1), true, 'the Settings value replaces the 3-day default')
 
 assert.deepEqual(departmentSummary(['CAS', 'CHMT', 'COTE'], requests), [
   { code: 'CAS', open: 0, unassigned: 0, overdue: 0, forReview: 0, oldestWaitDays: null },

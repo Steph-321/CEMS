@@ -28,3 +28,6 @@ dist-ssr/
 *.njsproj
 *.sln
 *.sw?
+
+# Uploaded photos (stored by the API, not source code)
+cems-api/App_Data/

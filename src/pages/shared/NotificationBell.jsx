@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../api/client.js'
+import { notificationPage } from './notificationLinks.js'
 import { formatDateTime } from './users/userHelpers.js'
 
 const bellIcon = (
@@ -10,7 +11,8 @@ const bellIcon = (
 
 /**
  * Header bell with an unread badge; opens a side panel of the signed-in user's notifications from the database.
- * Opening one goes to its page: maintenance requests → Maintenance, retirement decisions → Retirement.
+ * Opening one goes to its page: maintenance requests → Maintenance, retirement decisions → Retirement,
+ * schedules → the calendar with that schedule open.
  */
 function NotificationBell({ navigate, basePath }) {
   const [data, setData] = useState({ unread: 0, items: [] })
@@ -51,7 +53,7 @@ function NotificationBell({ navigate, basePath }) {
   const openItem = async (item) => {
     try {
       await markRead(item)
-      const page = item.requestId ? 'maintenance' : item.notificationType === 'Audit' ? 'retirement' : null
+      const page = notificationPage(item)
       if (page) {
         setOpen(false)
         navigate(`${basePath}/${page}`)

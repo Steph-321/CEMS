@@ -1,8 +1,8 @@
 import AdminLayout from './adminLayout.jsx'
-import SharedMaintenance from '../shared/maintenance/Maintenance.jsx'
+import Shared from '../shared/maintenance/Maintenance.jsx'
 
-function Maintenance({ setPath }) {
-  return <SharedMaintenance Layout={AdminLayout} setPath={setPath} />
+function Page(props) {
+  return <Shared Layout={AdminLayout} basePath="/admin" {...props} />
 }
 
-export default Maintenance
+export default Page

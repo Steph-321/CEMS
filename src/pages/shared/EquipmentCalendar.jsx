@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { initialEquipment, initialSchedules, labs } from '../admin/adminData.jsx'
+import { apiFetch } from '../../api/client.js'
+import InspectionResultPanel from './InspectionResultPanel.jsx'
+import { defaultSettings, loadSettings } from './systemSettings.js'
 import AdminLayout from '../admin/adminLayout.jsx'
-import { readDepartments } from '../SuperAdmin/departmentData.js'
 import SuperAdminLayout from '../SuperAdmin/superAdminLayout.jsx'
 import StaffLayout, { StaffIcon } from '../staff/StaffLayout.jsx'
 import {
@@ -14,10 +15,7 @@ import {
   parseDate,
 } from '../staff/scheduler/scheduleDateUtils.js'
 import {
-  appendScheduleChangeNotification,
-  calendarCreateRequestStorageKey,
-  focusScheduleStorageKey,
-  persistScheduleList,
+  loadScheduleList,
   readScheduleList,
   scheduleListEvent,
   scheduleStorageKey,
@@ -27,7 +25,6 @@ import {
   canCreateSchedule,
   canEditSchedule,
   canManageQuarterlySeries,
-  findAccountByName,
   getScheduleActor,
   getSchedulePermissions,
   useSchedulerRole,
@@ -37,18 +34,8 @@ const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const calendarViews = ['Month', 'Week', 'Agenda']
 const scheduleCategories = ['All', 'Maintenance', 'Sessions', 'Inspections']
 const scheduleStatuses = ['Scheduled', 'In Progress', 'Completed']
-const firstScheduleDate = initialSchedules.map((schedule) => schedule.date).sort()[0]
-const quarterlyRuleStorageKey = 'cems-quarterly-rule-occurrences'
-
-function readQuarterlyOccurrenceCount() {
-  const saved = localStorage.getItem(quarterlyRuleStorageKey)
-  if (saved === null) return 4
-  const count = Number(saved)
-  if (!Number.isInteger(count) || count < 2 || count > 12) {
-    throw new Error('Saved quarterly schedule rules must specify between 2 and 12 occurrences.')
-  }
-  return count
-}
+// Links open a schedule with /…/schedule?schedule=SCH-007 and the create form with ?create=inspection.
+const urlParam = (name) => new URLSearchParams(window.location.search).get(name)
 
 function formatTime(value) {
   const [hours, minutes] = value.split(':').map(Number)
@@ -69,7 +56,7 @@ function eventClass(schedule) {
 }
 
 function getAssetCode(schedule) {
-  return /\b[A-Z]{2,5}-\d{3}\b/.exec(schedule.equipment)?.[0] || ''
+  return /\b[A-Z]{2,5}-\d{3,}(?:-\d+)?\b/.exec(schedule.equipment)?.[0] || ''
 }
 
 function getDepartmentLabel(departmentCode, departments) {
@@ -96,23 +83,27 @@ function scheduleToDraft(schedule) {
     start: schedule.start,
     end: schedule.end,
     location: schedule.location,
-    coordinator: schedule.coordinator || '',
+    coordinatorUserId: schedule.assignedToUserId || '',
     description: schedule.description || '',
     scope: 'occurrence',
   }
 }
 
-function newScheduleDraft(date) {
+function sameDepartment(first, second) {
+  return String(first || '').trim().toLowerCase() === String(second || '').trim().toLowerCase()
+}
+
+function newScheduleDraft(date, department = '', coordinatorUserId = '') {
   return {
     title: '',
     equipment: '',
-    department: '',
+    department,
     type: 'Inspection appointment',
     date,
     start: '09:00',
     end: '10:00',
-    location: labs[0],
-    coordinator: '',
+    location: '',
+    coordinatorUserId,
     status: 'Scheduled',
     description: '',
     frequency: 'manual',
@@ -120,24 +111,43 @@ function newScheduleDraft(date) {
 }
 
 function Calendar({ setPath }) {
-  const assets = initialEquipment
-  const [departments] = useState(readDepartments)
-  const activeDepartments = useMemo(
-    () => departments.filter((department) => department.status === 'Active'),
-    [departments],
-  )
   const { role } = useSchedulerRole()
   const actor = useMemo(() => getScheduleActor(role), [role])
+  // Everyone except the SuperAdmin only sees and schedules for their own department.
+  const ownDepartment = role === 'superadmin' ? '' : actor?.department || ''
+  const ownCoordinatorId = role === 'staff' ? actor?.id || '' : ''
+  const canSeeSchedule = (schedule) => role === 'superadmin' || sameDepartment(schedule.department, ownDepartment)
+  const [assets, setAssets] = useState([])
+  const [departments, setDepartments] = useState([])
+  const [people, setPeople] = useState([])
+  const [lookupError, setLookupError] = useState('')
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      apiFetch('/equipment'),
+      apiFetch('/department'),
+      // Staff cannot list users; they type the coordinator name instead.
+      role === 'staff' ? Promise.resolve([]) : apiFetch('/users').catch(() => []),
+    ]).then(([equipment, departmentRows, users]) => {
+      if (!active) return
+      setAssets(equipment.filter((item) => !item.isArchived && item.availabilityStatus !== 'Retired'))
+      setDepartments(departmentRows.map((department) => ({ ...department, status: department.isActive && !department.isArchived ? 'Active' : 'Inactive' })))
+      setPeople(users)
+    }).catch((error) => active && setLookupError(`Equipment and departments could not be loaded: ${error.message}`))
+    return () => { active = false }
+  }, [role])
+  const activeDepartments = useMemo(
+    () => departments.filter((department) => department.status === 'Active'
+      && (role === 'superadmin' || sameDepartment(department.code, ownDepartment))),
+    [departments, role, ownDepartment],
+  )
   const [schedules, setSchedules] = useState(() => readScheduleList(true))
-  const [focusedScheduleIdOnMount] = useState(() => localStorage.getItem(focusScheduleStorageKey))
+  const [focusedScheduleIdOnMount] = useState(() => urlParam('schedule'))
   const focusedScheduleOnMount = schedules.find((schedule) => schedule.id === focusedScheduleIdOnMount)
-  const [createInspectionOnMount] = useState(() => (
-    !focusedScheduleOnMount && localStorage.getItem(calendarCreateRequestStorageKey) === 'inspection'
-  ))
-  const initialCalendarDate = focusedScheduleOnMount?.date
-    || (createInspectionOnMount
-      ? dateKey(new Date())
-      : firstScheduleDate && !isPastDate(firstScheduleDate) ? firstScheduleDate : dateKey(new Date()))
+  const [createInspectionOnMount] = useState(() => !focusedScheduleIdOnMount && urlParam('create') === 'inspection')
+  // The schedule list may arrive after the first render (nothing cached yet); open the linked schedule then.
+  const [pendingFocusId, setPendingFocusId] = useState(() => (focusedScheduleOnMount ? null : focusedScheduleIdOnMount))
+  const initialCalendarDate = focusedScheduleOnMount?.date || dateKey(new Date())
   const [view, setView] = useState(() => (window.matchMedia('(max-width: 600px)').matches ? 'Agenda' : 'Month'))
   const todayIsoString = dateKey(new Date())
   const [month, setMonth] = useState(() => {
@@ -146,7 +156,7 @@ function Calendar({ setPath }) {
   })
   const [selectedDate, setSelectedDate] = useState(initialCalendarDate)
   const [mode, setMode] = useState(createInspectionOnMount ? 'form' : 'calendar')
-  const [draft, setDraft] = useState(() => createInspectionOnMount ? newScheduleDraft(initialCalendarDate) : null)
+  const [draft, setDraft] = useState(() => createInspectionOnMount ? newScheduleDraft(initialCalendarDate, ownDepartment, ownCoordinatorId) : null)
   const [formError, setFormError] = useState('')
   const [pastDateWarning, setPastDateWarning] = useState(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -161,12 +171,25 @@ function Calendar({ setPath }) {
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('All')
   const [scheduleToast, setScheduleToast] = useState('')
-  const [quarterlyOccurrenceCount, setQuarterlyOccurrenceCount] = useState(readQuarterlyOccurrenceCount)
+  const [quarterlyOccurrenceCount, setQuarterlyOccurrenceCount] = useState(defaultSettings.quarterlyOccurrences)
   const [quarterlyRuleOpen, setQuarterlyRuleOpen] = useState(false)
   const [quarterlyRuleDraft, setQuarterlyRuleDraft] = useState(quarterlyOccurrenceCount)
   const [quarterlyRuleError, setQuarterlyRuleError] = useState('')
 
-  const selectedSchedule = schedules.find((schedule) => schedule.id === selectedScheduleId)
+  if (pendingFocusId) {
+    const target = schedules.find((schedule) => schedule.id === pendingFocusId)
+    if (target) {
+      setPendingFocusId(null)
+      setSelectedDate(target.date)
+      const targetDate = parseDate(target.date)
+      setMonth(new Date(targetDate.getFullYear(), targetDate.getMonth(), 1))
+      setSelectedScheduleId(target.id)
+      setScheduleDraft(scheduleToDraft(target))
+    }
+  }
+  const selectedSchedule = schedules.find((schedule) => schedule.id === selectedScheduleId && canSeeSchedule(schedule))
+  const canRecordSelectedResult = Boolean(selectedSchedule && actor && (role === 'admin'
+    || (role === 'staff' && [selectedSchedule.assignedToUserId, selectedSchedule.createdByUserId].includes(String(actor.id)))))
   useEffect(() => {
     if (!selectedScheduleId) return undefined
     const previousBodyOverflow = document.body.style.overflow
@@ -184,16 +207,26 @@ function Calendar({ setPath }) {
   const canCancelSelected = selectedSchedule && canCancelSchedule(role, selectedSchedule, actor)
   const canUpdateSelectedStatus = selectedSchedule
     && getSchedulePermissions(role, selectedSchedule, actor).canUpdateStatus
-  const equipmentOptions = useMemo(() => [...new Set([
-    ...assets.map((asset) => `${asset.name} · ${asset.id}`),
-    ...schedules.map((schedule) => schedule.equipment).filter(Boolean),
-  ])], [assets, schedules])
+  const assetLabel = (asset) => `${asset.equipmentName} · ${asset.assetCode}`
+  // Options come from the database; the schedule's saved value is kept so older schedules still show it.
+  const withCurrent = (options, current) => [...new Set([current, ...options].filter(Boolean))]
+  const draftAssets = assets.filter((asset) => !draft?.department || sameDepartment(asset.departmentCode, draft.department))
+  const equipmentOptions = draftAssets.map(assetLabel)
+  const locationOptions = [...new Set(assets.map((asset) => asset.location).filter(Boolean))].sort()
+  // Coordinators are database users: the signed-in user plus the accounts they can see (Staff: only themselves).
+  const coordinatorOptions = [
+    ...(actor ? [{ id: String(actor.id), name: actor.name }] : []),
+    ...people
+      .filter((person) => person.accountStatus !== 'Deactivated' && String(person.userId) !== String(actor?.id)
+        && (!draft?.department || sameDepartment(person.departmentCode, draft.department)))
+      .map((person) => ({ id: String(person.userId), name: person.fullName })),
+  ]
   const monthLabel = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
   const filteredSchedules = useMemo(() => {
     const query = search.trim().toLowerCase()
     return schedules
       .filter((schedule) => {
-        if (schedule.archived) return false
+        if (schedule.archived || !canSeeSchedule(schedule)) return false
         const matchesCategory = categoryFilter === 'All' || eventCategory(schedule) === categoryFilter
         const matchesSearch = !query || [
           schedule.title,
@@ -204,7 +237,11 @@ function Calendar({ setPath }) {
         return matchesCategory && matchesSearch
       })
       .sort((first, second) => first.date.localeCompare(second.date) || first.start.localeCompare(second.start))
-  }, [schedules, search, categoryFilter])
+  }, [schedules, search, categoryFilter, role, ownDepartment]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    loadScheduleList().catch((error) => setScheduleToast(`Schedules could not be loaded: ${error.message}`))
+  }, [])
 
   useEffect(() => {
     const syncSchedules = (event) => {
@@ -222,17 +259,15 @@ function Calendar({ setPath }) {
   }, [])
 
   useEffect(() => {
-    const syncQuarterlyRule = () => {
-      const count = readQuarterlyOccurrenceCount()
-      setQuarterlyOccurrenceCount(count)
-      setQuarterlyRuleDraft(count)
-    }
-    window.addEventListener('cems-quarterly-rules-updated', syncQuarterlyRule)
-    window.addEventListener('storage', syncQuarterlyRule)
-    return () => {
-      window.removeEventListener('cems-quarterly-rules-updated', syncQuarterlyRule)
-      window.removeEventListener('storage', syncQuarterlyRule)
-    }
+    let active = true
+    loadSettings()
+      .then((settings) => {
+        if (!active) return
+        setQuarterlyOccurrenceCount(settings.quarterlyOccurrences)
+        setQuarterlyRuleDraft(settings.quarterlyOccurrences)
+      })
+      .catch(() => {})
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
@@ -319,15 +354,14 @@ function Calendar({ setPath }) {
     }
   }
 
+  // Past days have no add buttons; the header "New schedule" button starts on today when a past day is selected.
   const startCreate = (date = selectedDate) => {
     const today = dateKey(new Date())
-    const warningDate = isPastDate(date) ? date : null
     setSelectedScheduleId(null)
     setScheduleDraft(null)
-    setDraft(newScheduleDraft(warningDate ? today : date || today))
+    setDraft(newScheduleDraft(!date || isPastDate(date) ? today : date, ownDepartment, ownCoordinatorId))
     setFormError('')
     setScheduleError('')
-    setPastDateWarning(warningDate)
     setMode('form')
   }
 
@@ -336,29 +370,38 @@ function Calendar({ setPath }) {
     setFormError('')
   }
 
+  // Picking equipment fills in its department and room from the database record.
+  const updateDraftEquipment = (value) => {
+    const asset = assets.find((item) => assetLabel(item) === value)
+    setDraft((current) => ({
+      ...current,
+      equipment: value,
+      ...(asset ? { department: asset.departmentCode, location: asset.location || current.location } : {}),
+    }))
+    setFormError('')
+  }
+
   const updateDraftDate = (dateValue) => {
     updateDraft('date', dateValue)
     if (isPastDate(dateValue)) setPastDateWarning(dateValue)
   }
 
-  const recordScheduleChange = (options) => {
-    try {
-      appendScheduleChangeNotification(options)
-      return true
-    } catch (notificationError) {
-      const message = notificationError instanceof Error ? notificationError.message : 'Notification could not be saved.'
-      setScheduleToast(`Schedule saved, but its notification could not be stored: ${message}`)
-      return false
-    }
-  }
+  // Form fields → the API's ScheduleInput. The equipment label maps back to its database id.
+  const toScheduleInput = (fields, schedule = null) => ({
+    equipmentId: assets.find((asset) => assetLabel(asset) === fields.equipment)?.equipmentId
+      ?? (schedule?.equipment === fields.equipment ? schedule.equipmentId : 0),
+    coordinatorUserId: Number(fields.coordinatorUserId) || 0,
+    title: fields.title,
+    type: fields.type,
+    status: fields.status,
+    date: fields.date,
+    start: fields.start,
+    end: fields.end,
+    location: fields.location,
+    description: fields.description,
+  })
 
-  const saveScheduleList = (nextSchedules) => {
-    persistScheduleList(nextSchedules, false)
-    setSchedules(nextSchedules)
-    window.dispatchEvent(new CustomEvent(scheduleListEvent, { detail: { schedules: nextSchedules } }))
-  }
-
-  const saveSchedule = (event) => {
+  const saveSchedule = async (event) => {
     event.preventDefault()
     if (isPastDate(draft.date)) {
       setPastDateWarning(draft.date)
@@ -374,11 +417,11 @@ function Calendar({ setPath }) {
       setFormError('End time must be later than start time.')
       return
     }
+    if (role !== 'superadmin' && !sameDepartment(draft.department, ownDepartment)) {
+      setFormError('You can only create schedules for your own department.')
+      return
+    }
 
-    const firstId = schedules.reduce((highest, schedule) => {
-      const match = /^SCH-(\d+)$/.exec(schedule.id)
-      return match ? Math.max(highest, Number(match[1])) : highest
-    }, 0) + 1
     const isQuarterly = isInspectionSchedule(draft) && draft.frequency === 'quarterly'
     if (isQuarterly && !canManageQuarterlySeries(role)) {
       setFormError('Only admins can create quarterly inspection series.')
@@ -387,24 +430,13 @@ function Calendar({ setPath }) {
     const occurrenceDates = isQuarterly
       ? generateQuarterlyDates(draft.date, quarterlyOccurrenceCount)
       : [draft.date]
-    const seriesId = isQuarterly
-      ? globalThis.crypto?.randomUUID?.() || `series-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-      : null
-    const assignedAccount = findAccountByName(draft.coordinator)
-    const createdSchedules = occurrenceDates.map((date, index) => ({
-      ...draft,
-      id: `SCH-${String(firstId + index).padStart(3, '0')}`,
-      date,
-      frequency: isQuarterly ? 'quarterly' : 'manual',
-      source: isQuarterly ? 'auto-quarterly' : 'manual',
-      ...(seriesId ? { seriesId, occurrenceIndex: index, occurrenceCount: occurrenceDates.length } : {}),
-      createdByUserId: actor.id,
-      createdByName: actor.name,
-      ...(assignedAccount ? { assignedToUserId: assignedAccount.id } : {}),
-    }))
-    const nextSchedules = [...schedules, ...createdSchedules]
+    let createdSchedules
     try {
-      saveScheduleList(nextSchedules)
+      createdSchedules = await apiFetch('/equipmentschedule', {
+        method: 'POST',
+        body: { ...toScheduleInput(draft), seriesDates: occurrenceDates.slice(1) },
+      })
+      await loadScheduleList()
     } catch (saveError) {
       setFormError(saveError instanceof Error ? saveError.message : 'Schedule could not be saved.')
       return
@@ -413,12 +445,6 @@ function Calendar({ setPath }) {
     setSelectedDate(saved.date)
     const savedDate = parseDate(saved.date)
     setMonth(new Date(savedDate.getFullYear(), savedDate.getMonth(), 1))
-    recordScheduleChange({
-      action: 'created',
-      schedule: saved,
-      actorName: actor.name,
-      count: createdSchedules.length,
-    })
     setSavedSchedule({ ...saved, occurrenceCount: createdSchedules.length })
     setDraft(null)
     setMode('calendar')
@@ -446,7 +472,7 @@ function Calendar({ setPath }) {
     setScheduleError('')
   }
 
-  const saveScheduleDetails = (event) => {
+  const saveScheduleDetails = async (event) => {
     event.preventDefault()
     if (!selectedSchedule || !scheduleDraft) return
     if (!canEditSelected && !canUpdateSelectedStatus) {
@@ -472,31 +498,19 @@ function Calendar({ setPath }) {
     const updatedDates = canEditSelected && scope === 'future' && futureOccurrences.length > 1
       ? generateQuarterlyDates(scheduleDraft.date, futureOccurrences.length)
       : [scheduleDraft.date]
-    const sharedChanges = canEditSelected ? {
-      title: changes.title,
-      equipment: changes.equipment,
-      type: changes.type,
-      start: changes.start,
-      end: changes.end,
-      location: changes.location,
-      coordinator: changes.coordinator,
-      description: changes.description,
-    } : {}
-    const assignedAccount = canEditSelected ? findAccountByName(changes.coordinator) : null
-    const nextSchedules = schedules.map((schedule) => {
-      const occurrenceIndex = futureOccurrences.findIndex((occurrence) => occurrence.id === schedule.id)
-      if (occurrenceIndex < 0) return schedule
-      return {
-        ...schedule,
-        ...sharedChanges,
-        date: updatedDates[occurrenceIndex],
-        ...(schedule.id === selectedSchedule.id && canUpdateSelectedStatus ? { status: changes.status } : {}),
-        ...(canEditSelected ? { assignedToUserId: assignedAccount?.id } : {}),
-      }
-    })
-    const updatedSchedule = nextSchedules.find((schedule) => schedule.id === selectedSchedule.id)
+    let updatedSchedule
     try {
-      saveScheduleList(nextSchedules)
+      // Each occurrence keeps its own status; only the opened one takes the status change.
+      for (const [index, occurrence] of futureOccurrences.entries()) {
+        const fields = canEditSelected ? { ...changes, date: updatedDates[index] ?? occurrence.date } : scheduleToDraft(occurrence)
+        const status = occurrence.id === selectedSchedule.id && canUpdateSelectedStatus ? changes.status : occurrence.status
+        const saved = await apiFetch(`/equipmentschedule/${occurrence.scheduleId}`, {
+          method: 'PUT',
+          body: { ...toScheduleInput(fields, occurrence), status },
+        })
+        if (occurrence.id === selectedSchedule.id) updatedSchedule = saved
+      }
+      await loadScheduleList()
     } catch (saveError) {
       setScheduleError(saveError instanceof Error ? saveError.message : 'Schedule could not be updated.')
       return
@@ -505,12 +519,6 @@ function Calendar({ setPath }) {
     setSelectedDate(updatedSchedule.date)
     const updatedDate = parseDate(updatedSchedule.date)
     setMonth(new Date(updatedDate.getFullYear(), updatedDate.getMonth(), 1))
-    recordScheduleChange({
-      action: 'updated',
-      schedule: updatedSchedule,
-      actorName: actor.name,
-      count: futureOccurrences.length,
-    })
     setScheduleToast(`${updatedSchedule.title} updated · ${updatedSchedule.status}`)
     setSelectedScheduleId(null)
     setScheduleDraft(null)
@@ -536,7 +544,7 @@ function Calendar({ setPath }) {
     setArchiveScope('occurrence')
   }
 
-  const confirmArchiveSchedule = () => {
+  const confirmArchiveSchedule = async () => {
     if (!archiveTarget) return
     if (!canCancelSchedule(role, archiveTarget, actor)) {
       setScheduleError('You can only archive schedules you created.')
@@ -545,25 +553,15 @@ function Calendar({ setPath }) {
     const targets = archiveTarget.seriesId && archiveScope === 'series' && canManageQuarterlySeries(role)
       ? schedules.filter((schedule) => schedule.seriesId === archiveTarget.seriesId)
       : [archiveTarget]
-    const targetIds = new Set(targets.map((schedule) => schedule.id))
-    // Archive instead of delete: the record stays in storage but is hidden from the calendar.
-    const archivedAt = new Date().toISOString()
-    const nextSchedules = schedules.map((schedule) => targetIds.has(schedule.id)
-      ? { ...schedule, archived: true, archivedAt, archivedByUserId: actor.id }
-      : schedule)
     try {
-      saveScheduleList(nextSchedules)
+      // Archive instead of delete: the record stays in the database but is hidden from the calendar.
+      for (const target of targets) await apiFetch(`/equipmentschedule/${target.scheduleId}/archive`, { method: 'PATCH' })
+      await loadScheduleList()
     } catch (saveError) {
       setScheduleError(saveError instanceof Error ? saveError.message : 'Schedule could not be archived.')
       setArchiveTarget(null)
       return
     }
-    recordScheduleChange({
-      action: 'archived',
-      schedule: archiveTarget,
-      actorName: actor.name,
-      count: targets.length,
-    })
     setArchiveTarget(null)
     setSelectedScheduleId(null)
     setScheduleDraft(null)
@@ -571,29 +569,21 @@ function Calendar({ setPath }) {
     setScheduleToast(`${targets.length} schedule${targets.length === 1 ? '' : 's'} archived.`)
   }
 
-  const confirmCancelSchedule = () => {
+  const confirmCancelSchedule = async () => {
     if (!cancelTarget) return
     const targets = cancelTarget.seriesId && cancelScope === 'future' && canManageQuarterlySeries(role)
       ? schedules
         .filter((schedule) => schedule.seriesId === cancelTarget.seriesId)
         .filter((schedule) => (schedule.occurrenceIndex ?? 0) >= (cancelTarget.occurrenceIndex ?? 0))
       : [cancelTarget]
-    const targetIds = new Set(targets.map((schedule) => schedule.id))
-    const nextSchedules = schedules.map((schedule) => targetIds.has(schedule.id)
-      ? { ...schedule, status: 'Cancelled', cancelledAt: new Date().toISOString(), cancelledByUserId: actor.id }
-      : schedule)
     try {
-      saveScheduleList(nextSchedules)
+      for (const target of targets) await apiFetch(`/equipmentschedule/${target.scheduleId}/cancel`, { method: 'PATCH', body: {} })
+      await loadScheduleList()
     } catch (saveError) {
       setScheduleError(saveError instanceof Error ? saveError.message : 'Schedule could not be canceled.')
+      setCancelTarget(null)
       return
     }
-    recordScheduleChange({
-      action: 'canceled',
-      schedule: cancelTarget,
-      actorName: actor.name,
-      count: targets.length,
-    })
     setCancelTarget(null)
     setSelectedScheduleId(null)
     setScheduleDraft(null)
@@ -606,12 +596,9 @@ function Calendar({ setPath }) {
   }
 
   useEffect(() => {
-    if (createInspectionOnMount) localStorage.removeItem(calendarCreateRequestStorageKey)
-    if (focusedScheduleOnMount) localStorage.removeItem(focusScheduleStorageKey)
     const onCalendarFocus = (event) => {
       const focusedSchedule = schedules.find((schedule) => schedule.id === event.detail?.scheduleId)
       if (!focusedSchedule) return
-      localStorage.removeItem(focusScheduleStorageKey)
       setMode('calendar')
       setSelectedDate(focusedSchedule.date)
       const focusedDate = parseDate(focusedSchedule.date)
@@ -622,16 +609,16 @@ function Calendar({ setPath }) {
     }
     window.addEventListener('cems-calendar-focus-schedule', onCalendarFocus)
     return () => window.removeEventListener('cems-calendar-focus-schedule', onCalendarFocus)
-  }, [createInspectionOnMount, focusedScheduleOnMount, schedules])
+  }, [schedules])
 
   const viewScheduleAsset = (schedule) => {
     const assetCode = getAssetCode(schedule)
     const equipmentName = schedule.equipment.split('·')[0].trim().toLowerCase()
-    const asset = assets.find((item) => item.id === assetCode)
+    const asset = assets.find((item) => item.assetCode === assetCode)
       || assets.find((item) => equipmentName && (
-        item.name.toLowerCase().includes(equipmentName) || equipmentName.includes(item.name.toLowerCase())
+        item.equipmentName.toLowerCase().includes(equipmentName) || equipmentName.includes(item.equipmentName.toLowerCase())
       ))
-    const assetId = asset?.id || assetCode
+    const assetId = asset?.assetCode || assetCode
     const destination = role === 'staff'
       ? assetId ? `/staff/inventory/${assetId}` : '/staff/inventory'
       : role === 'superadmin' ? '/superadmin/equipment' : '/admin/equipment'
@@ -639,17 +626,29 @@ function Calendar({ setPath }) {
     setPath(destination)
   }
 
-  const saveQuarterlyRule = (event) => {
+  // Stored in the database settings (SuperAdmin only), so every department's new series use the same count.
+  const saveQuarterlyRule = async (event) => {
     event.preventDefault()
     try {
-      localStorage.setItem(quarterlyRuleStorageKey, String(quarterlyRuleDraft))
-      setQuarterlyOccurrenceCount(quarterlyRuleDraft)
-      window.dispatchEvent(new CustomEvent('cems-quarterly-rules-updated'))
+      const current = await loadSettings(true)
+      const saved = await apiFetch('/settings', { method: 'PUT', body: { ...current, quarterlyOccurrences: quarterlyRuleDraft } })
+      await loadSettings(true)
+      setQuarterlyOccurrenceCount(saved.quarterlyOccurrences)
       setQuarterlyRuleOpen(false)
       setQuarterlyRuleError('')
     } catch (error) {
       setQuarterlyRuleError(error instanceof Error ? error.message : 'Quarterly rules could not be saved.')
     }
+  }
+
+  const afterResultRecorded = async (message) => {
+    await loadScheduleList()
+    setScheduleToast(message)
+  }
+  const viewInspectionResult = role === 'staff' ? null : (inspectionId) => {
+    const destination = `/${role === 'superadmin' ? 'superadmin' : 'admin'}/inspections?inspection=${inspectionId}`
+    window.history.pushState({}, '', destination)
+    setPath(destination)
   }
 
   const Layout = role === 'superadmin' ? SuperAdminLayout : role === 'admin' ? AdminLayout : StaffLayout
@@ -712,8 +711,8 @@ function Calendar({ setPath }) {
                     type="search"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    aria-label="Search schedules by equipment, asset code, or room"
-                    placeholder="Search equipment, asset code, or room"
+                    aria-label="Search schedules by equipment name, equipment code, or room"
+                    placeholder="Search equipment name, code, or room"
                   />
                 </label>
                 <div className="staff-schedule-category-filters" role="group" aria-label="Filter schedules by category">
@@ -748,7 +747,7 @@ function Calendar({ setPath }) {
                     ].filter(Boolean).join(' ')
 
                     return (
-                      <div className={dayClasses} key={key} onDoubleClick={() => canCreate && startCreate(key)}>
+                      <div className={dayClasses} key={key} onDoubleClick={() => canCreate && !isPastDate(key) && startCreate(key)}>
                         <button
                           type="button"
                           className="staff-schedule-day-select"
@@ -759,7 +758,7 @@ function Calendar({ setPath }) {
                         >
                           <span className="staff-schedule-day-number">{date.getDate()}</span>
                         </button>
-                        {canCreate && (
+                        {canCreate && !isPastDate(key) && (
                           <button
                             type="button"
                             className="staff-schedule-day-add"
@@ -866,11 +865,11 @@ function Calendar({ setPath }) {
                 <div className="staff-schedule-empty">
                   <span className="staff-schedule-empty-icon"><StaffIcon name="calendar" /></span>
                   <strong>{search || categoryFilter !== 'All' ? 'No matching events for this date.' : 'No schedules for this date.'}</strong>
-                  {canCreate ? (
+                  {canCreate && !isPastDate(selectedDate) ? (
                     <button type="button" className="staff-schedule-empty-add" onClick={() => startCreate(selectedDate)}>
                       + Add event for {formatDate(selectedDate, { month: 'short', day: 'numeric' })}
                     </button>
-                  ) : <span className="staff-schedule-permission-note" title="Viewer access is read-only">Read-only calendar</span>}
+                  ) : !canCreate && <span className="staff-schedule-permission-note" title="Viewer access is read-only">Read-only calendar</span>}
                 </div>
               )}
             </aside>
@@ -905,18 +904,28 @@ function Calendar({ setPath }) {
                   <div className="staff-schedule-drawer-detail-wide"><dt>Coordinator</dt><dd>{selectedSchedule.coordinator || 'Not specified'}</dd></div>
                 </dl>
                 {selectedSchedule.description && <p className="staff-schedule-drawer-description">{selectedSchedule.description}</p>}
+                {selectedSchedule.isInspection && (
+                  <InspectionResultPanel
+                    key={selectedSchedule.id}
+                    schedule={selectedSchedule}
+                    canRecord={canRecordSelectedResult}
+                    onRecorded={afterResultRecorded}
+                    onViewResult={viewInspectionResult}
+                  />
+                )}
                 <form className="staff-schedule-drawer-form" onSubmit={saveScheduleDetails}>
                   <label>Title
                     <input value={scheduleDraft.title} onChange={(event) => updateScheduleDraft('title', event.target.value)} disabled={!canEditSelected} required />
                   </label>
                   <label>Equipment
                     <select value={scheduleDraft.equipment} onChange={(event) => updateScheduleDraft('equipment', event.target.value)} disabled={!canEditSelected} required>
-                      {equipmentOptions.map((equipment) => <option key={equipment} value={equipment}>{equipment}</option>)}
+                      {withCurrent(assets.map(assetLabel), scheduleDraft.equipment).map((equipment) => <option key={equipment} value={equipment}>{equipment}</option>)}
                     </select>
                   </label>
                   <label>Status
                     <select value={scheduleDraft.status} onChange={(event) => updateScheduleDraft('status', event.target.value)} disabled={!canUpdateSelectedStatus}>
-                      {[...new Set([scheduleDraft.status, ...scheduleStatuses])].map((status) => <option key={status}>{status}</option>)}
+                      {/* An inspection becomes Completed only by recording its result above. */}
+                      {[...new Set([scheduleDraft.status, ...scheduleStatuses.filter((status) => !(selectedSchedule.isInspection && status === 'Completed'))])].map((status) => <option key={status}>{status}</option>)}
                     </select>
                   </label>
                   <label>Reschedule date
@@ -941,11 +950,17 @@ function Calendar({ setPath }) {
                   </div>
                   <label>Room
                     <select value={scheduleDraft.location} onChange={(event) => updateScheduleDraft('location', event.target.value)} disabled={!canEditSelected}>
-                      {labs.map((lab) => <option value={lab} key={lab}>{lab}</option>)}
+                      {withCurrent(locationOptions, scheduleDraft.location).map((lab) => <option value={lab} key={lab}>{lab}</option>)}
                     </select>
                   </label>
                   <label>Participant / coordinator
-                    <input value={scheduleDraft.coordinator} onChange={(event) => updateScheduleDraft('coordinator', event.target.value)} disabled={!canEditSelected} required />
+                    <select value={scheduleDraft.coordinatorUserId} onChange={(event) => updateScheduleDraft('coordinatorUserId', event.target.value)} disabled={!canEditSelected} required>
+                      <option value="">Select a person</option>
+                      {!coordinatorOptions.some(({ id }) => id === scheduleDraft.coordinatorUserId) && scheduleDraft.coordinatorUserId && (
+                        <option value={scheduleDraft.coordinatorUserId}>{selectedSchedule.coordinator}</option>
+                      )}
+                      {coordinatorOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                    </select>
                   </label>
                   {selectedSchedule.seriesId && (
                     <label>Apply changes
@@ -975,7 +990,7 @@ function Calendar({ setPath }) {
                   )}
 
                   <button type="button" className="staff-schedule-view-asset" onClick={() => viewScheduleAsset(selectedSchedule)}>
-                    View Asset <span aria-hidden="true">→</span>
+                    View Equipment <span aria-hidden="true">→</span>
                   </button>
                 </form>
               </aside>
@@ -1020,13 +1035,13 @@ function Calendar({ setPath }) {
               </label>
             )}
             <label>Equipment *
-              <select value={draft.equipment} onChange={(event) => updateDraft('equipment', event.target.value)} required>
-                <option value="">Select equipment</option>
+              <select value={draft.equipment} onChange={(event) => updateDraftEquipment(event.target.value)} required>
+                <option value="">{assets.length ? 'Select equipment' : 'No equipment found'}</option>
                 {equipmentOptions.map((equipment) => <option key={equipment} value={equipment}>{equipment}</option>)}
               </select>
             </label>
             <label>Department *
-              <select value={draft.department} onChange={(event) => updateDraft('department', event.target.value)} required>
+              <select value={draft.department} onChange={(event) => updateDraft('department', event.target.value)} disabled={role !== 'superadmin'} required>
                 <option value="">Select department</option>
                 {activeDepartments.map(({ code, name }) => <option key={code} value={code}>{code} — {name}</option>)}
               </select>
@@ -1053,13 +1068,19 @@ function Calendar({ setPath }) {
               <label>End time *<input type="time" value={draft.end} onChange={(event) => updateDraft('end', event.target.value)} required /></label>
             </div>
             <label>Location *
-              <select value={draft.location} onChange={(event) => updateDraft('location', event.target.value)}>
-                {labs.map((lab) => <option key={lab} value={lab}>{lab}</option>)}
+              <select value={draft.location} onChange={(event) => updateDraft('location', event.target.value)} required>
+                <option value="">Select location</option>
+                {withCurrent(locationOptions, draft.location).map((lab) => <option key={lab} value={lab}>{lab}</option>)}
               </select>
             </label>
-            <label>Participant / coordinator *<input value={draft.coordinator} onChange={(event) => updateDraft('coordinator', event.target.value)} placeholder="Name" required /></label>
+            <label>Participant / coordinator *
+              <select value={draft.coordinatorUserId} onChange={(event) => updateDraft('coordinatorUserId', event.target.value)} disabled={role === 'staff'} required>
+                <option value="">Select a person</option>
+                {coordinatorOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
             <label className="staff-schedule-description">Description (optional)<textarea value={draft.description} onChange={(event) => updateDraft('description', event.target.value)} placeholder="Add a note about this schedule" rows="3" /></label>
-            {formError && <p className="staff-schedule-form-error" role="alert">{formError}</p>}
+            {(formError || lookupError) && <p className="staff-schedule-form-error" role="alert">{formError || lookupError}</p>}
             <div className="staff-schedule-form-actions">
               <button type="button" className="staff-schedule-cancel-button" onClick={() => setConfirmDiscard(true)}>Cancel</button>
               <button type="submit" className="staff-schedule-submit-button">Create Schedule</button>

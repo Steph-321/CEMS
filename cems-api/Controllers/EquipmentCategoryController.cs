@@ -8,13 +8,16 @@ using cems_api.Models;
 
 namespace cems_api.Controllers
 {
-    /// <summary>Campus-wide equipment categories. Archived instead of deleted.</summary>
+    /// <summary>
+    /// Campus-wide equipment categories. Everyone signed in reads them; only the SuperAdmin changes them,
+    /// because a change affects every department. Archived instead of deleted.
+    /// </summary>
     [ApiController]
     [Route("api/[controller]")]
     [Authorize]
     public class EquipmentCategoryController : ApiControllerBase
     {
-        private const string Managers = $"{Roles.SuperAdmin},{Roles.Administrator}";
+        private const string Managers = Roles.SuperAdmin;
 
         public EquipmentCategoryController(CemsDbContext db) : base(db) { }
 
@@ -45,6 +48,7 @@ namespace cems_api.Controllers
 
             var category = new EquipmentCategory { CategoryName = name, Description = input.Description?.Trim() };
             Db.EquipmentCategories.Add(category);
+            LogActivity((await GetCallerAsync())?.UserId, "Category Created", $"Equipment category \"{name}\" was created.");
             await Db.SaveChangesAsync();
             return Ok(new CategoryDto { CategoryId = category.CategoryId, CategoryName = category.CategoryName, Description = category.Description });
         }
@@ -60,6 +64,9 @@ namespace cems_api.Controllers
             if (await Db.EquipmentCategories.AnyAsync(c => c.CategoryName == name && c.CategoryId != id))
                 return Fail(409, $"A category named \"{name}\" already exists.");
 
+            LogActivity((await GetCallerAsync())?.UserId, "Category Updated", category.CategoryName == name
+                ? $"Equipment category \"{name}\" was updated."
+                : $"Equipment category \"{category.CategoryName}\" was renamed to \"{name}\".");
             category.CategoryName = name;
             category.Description = input.Description?.Trim();
             await Db.SaveChangesAsync();
@@ -75,10 +82,11 @@ namespace cems_api.Controllers
 
             var inUse = await Db.Equipment.CountAsync(e => e.CategoryId == id && !e.IsArchived);
             if (inUse > 0)
-                return Fail(409, $"{inUse} active asset(s) still use this category. Move or archive them first.");
+                return Fail(409, $"{inUse} active equipment item(s) still use this category. Move or archive them first.");
 
             category.IsArchived = true;
             category.ArchivedAt = DateTime.UtcNow;
+            LogActivity((await GetCallerAsync())?.UserId, "Category Archived", $"Equipment category \"{category.CategoryName}\" was archived.");
             await Db.SaveChangesAsync();
             return NoContent();
         }
@@ -92,6 +100,7 @@ namespace cems_api.Controllers
 
             category.IsArchived = false;
             category.ArchivedAt = null;
+            LogActivity((await GetCallerAsync())?.UserId, "Category Restored", $"Equipment category \"{category.CategoryName}\" was restored.");
             await Db.SaveChangesAsync();
             return NoContent();
         }

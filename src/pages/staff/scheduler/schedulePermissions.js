@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { initialUsers } from '../../admin/adminData.jsx'
 import { getCurrentUser } from '../../auth/localAuth.js'
 
 export function normalizeSchedulerRole(role) {
@@ -42,19 +41,6 @@ const permissionMatrix = {
   },
 }
 
-export function getLocalAccounts() {
-  const saved = localStorage.getItem('cems-admin-users')
-  const storedAccounts = saved ? JSON.parse(saved) : []
-  if (!Array.isArray(storedAccounts)) {
-    throw new Error('Saved user accounts are not in the expected format.')
-  }
-  const accountsById = new Map()
-  for (const account of [...initialUsers, ...storedAccounts]) {
-    if (account && typeof account.id === 'string') accountsById.set(account.id, account)
-  }
-  return [...accountsById.values()]
-}
-
 export function getSchedulerRole() {
   return normalizeSchedulerRole(getCurrentUser()?.role) || 'staff'
 }
@@ -73,20 +59,10 @@ export function useSchedulerRole() {
   return { role }
 }
 
+/** The signed-in user, when their role matches; schedules are only ever acted on by the real session user. */
 export function getScheduleActor(role) {
   const currentUser = getCurrentUser()
-  if (currentUser && normalizeSchedulerRole(currentUser.role) === role) return currentUser
-
-  const account = getLocalAccounts().find((candidate) => (
-    normalizeSchedulerRole(candidate.role) === role && candidate.status !== 'Deactivated'
-  ))
-  return account || null
-}
-
-export function findAccountByName(name) {
-  const normalizedName = String(name || '').trim().toLowerCase()
-  if (!normalizedName) return null
-  return getLocalAccounts().find((account) => account.name?.trim().toLowerCase() === normalizedName) || null
+  return currentUser && normalizeSchedulerRole(currentUser.role) === role ? currentUser : null
 }
 
 export function getSchedulePermissions(role, schedule = null, actor = getScheduleActor(role), {

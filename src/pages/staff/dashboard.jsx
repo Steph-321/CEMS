@@ -6,8 +6,6 @@ import { useStaffData } from './useStaffData.js'
 import { getCurrentUser } from '../auth/localAuth.js'
 import { dateKey, formatDate, isInspectionSchedule } from './scheduler/scheduleDateUtils.js'
 import {
-  calendarCreateRequestStorageKey,
-  focusScheduleStorageKey,
   readScheduleNotifications,
   readScheduleList,
   scheduleListEvent,
@@ -47,6 +45,34 @@ function Dashboard({ setPath }) {
     .filter((ticket) => !ticket.actionable)
     .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))
     .slice(0, 5)
+  const nextAction = needsAction[0]
+    ? {
+      type: 'repair',
+      eyebrow: 'Assigned repair',
+      title: needsAction[0].issue || 'Review assigned repair',
+      detail: `${needsAction[0].id} · ${needsAction[0].asset}`,
+      actionLabel: 'Open repair',
+      onOpen: () => viewReport(needsAction[0].id),
+    }
+    : overdueInspections[0]
+      ? {
+        type: 'inspection',
+        eyebrow: 'Overdue inspection',
+        title: overdueInspections[0].title,
+        detail: `${overdueInspections[0].equipment} · ${overdueInspections[0].location}`,
+        actionLabel: 'Open inspection',
+        onOpen: () => viewInspection(overdueInspections[0]),
+      }
+      : upcomingInspections[0]
+        ? {
+          type: 'inspection',
+          eyebrow: 'Next inspection',
+          title: upcomingInspections[0].title,
+          detail: `${formatDate(upcomingInspections[0].date, { month: 'short', day: 'numeric' })} · ${upcomingInspections[0].start}`,
+          actionLabel: 'View schedule',
+          onOpen: () => viewInspection(upcomingInspections[0]),
+        }
+        : null
 
   const navigate = (path) => {
     window.history.pushState({}, '', path)
@@ -77,8 +103,7 @@ function Dashboard({ setPath }) {
   }, [])
 
   const scheduleInspection = () => {
-    localStorage.setItem(calendarCreateRequestStorageKey, 'inspection')
-    navigate('/staff/calendar')
+    navigate('/staff/calendar?create=inspection')
   }
 
   const openInventoryHealth = (filter) => {
@@ -87,8 +112,7 @@ function Dashboard({ setPath }) {
   }
 
   const viewInspection = (schedule) => {
-    localStorage.setItem(focusScheduleStorageKey, schedule.id)
-    navigate('/staff/calendar')
+    navigate(`/staff/calendar?schedule=${schedule.id}`)
     window.dispatchEvent(new CustomEvent('cems-calendar-focus-schedule', {
       detail: { scheduleId: schedule.id },
     }))
@@ -194,6 +218,20 @@ function Dashboard({ setPath }) {
         <button type="button" className="staff-welcome-scan" onClick={() => navigate('/staff/scan')}>
           <StaffIcon name="scan" /> Scan equipment
         </button>
+      </section>
+
+      <section className={`staff-dashboard-next-action${nextAction ? ` ${nextAction.type}` : ' complete'}`} aria-labelledby="staff-dashboard-next-action-title">
+        <div className="staff-next-action-icon"><StaffIcon name={nextAction?.type === 'inspection' ? 'calendar' : nextAction ? 'tasks' : 'bell'} /></div>
+        <div className="staff-next-action-copy">
+          <p className="staff-next-action-eyebrow">{nextAction?.eyebrow || 'Next action'}</p>
+          <h2 id="staff-dashboard-next-action-title">{nextAction?.title || 'You’re all caught up'}</h2>
+          <p>{nextAction?.detail || 'There are no urgent repairs or overdue inspections right now.'}</p>
+        </div>
+        {nextAction ? (
+          <button type="button" className="staff-next-action-button" onClick={nextAction.onOpen}>{nextAction.actionLabel} <span aria-hidden="true">›</span></button>
+        ) : (
+          <button type="button" className="staff-next-action-button" onClick={() => navigate('/staff/inventory')}>View inventory <span aria-hidden="true">›</span></button>
+        )}
       </section>
 
       <section className="staff-notice-section">
@@ -307,7 +345,7 @@ function Dashboard({ setPath }) {
           <div className="staff-dashboard-activity-empty">
             <span className="staff-empty-icon"><StaffIcon name="bell" /></span>
             <strong>No recent activity yet</strong>
-            <p>Asset changes, assigned tasks, and inspection alerts will show here.</p>
+            <p>Equipment changes, assigned tasks, and inspection alerts will show here.</p>
           </div>
         )}
       </section>

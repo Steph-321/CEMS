@@ -39,7 +39,7 @@ function toTask(row, myId) {
     reporter: row.reportedBy || 'Staff',
     technician: row.assignedTo || 'Unassigned',
     description: row.description,
-    date: new Date(row.submittedAt).toLocaleDateString(),
+    date: new Date(row.submittedAt).toLocaleString(),
     createdAt: row.submittedAt,
     updatedAt: row.closedAt || row.submittedAt,
     repairCost: row.repairCost ?? '',
@@ -100,15 +100,27 @@ export function StaffDataProvider({ children }) {
     if (!navigator.onLine) throw new Error('You are offline. Your entries are kept; send them again when you have signal.')
   }
 
-  /** Reports a problem on a registered asset (POST /api/maintenance). Unknown codes are rejected, not invented. */
-  const createTask = useCallback(async ({ assetId, issue, severity, description }) => {
+  /** Reports a problem on a registered asset, or registers the supplied manual asset with the report. */
+  const createTask = useCallback(async ({ assetId, manualAsset, issue, severity, description, photoFileName }) => {
     requireOnline()
     const code = String(assetId || '').trim().toLowerCase()
     const asset = data.assets.find((item) => item.id.toLowerCase() === code || item.serial.toLowerCase() === code)
-    if (!asset) throw new Error(`"${assetId}" is not in your department's inventory. Check the label, or ask your administrator to register it.`)
-    const row = await apiFetch('/maintenance', { method: 'POST', body: { equipmentId: asset.equipmentId, issueCategory: issue, severity, description } })
+    if (!asset && (!manualAsset?.name?.trim() || !manualAsset?.assetTag?.trim())) {
+      throw new Error('Enter the unregistered equipment name and asset/tag ID.')
+    }
+    const row = await apiFetch('/maintenance', {
+      method: 'POST',
+      body: {
+        equipmentId: asset?.equipmentId || null,
+        manualAsset: asset ? null : manualAsset,
+        issueCategory: issue,
+        severity,
+        description,
+        photoFileName: photoFileName || null,
+      },
+    })
     await refresh()
-    setConfirmation({ id: asset.id, name: asset.name, status: 'Unassigned', text: 'Problem reported to your administrator' })
+    setConfirmation({ id: row.assetCode, name: row.equipmentName, status: 'Unassigned', text: 'Problem reported to your administrator' })
     return toTask(row, getCurrentUser()?.id)
   }, [data.assets, refresh])
 
@@ -123,17 +135,28 @@ export function StaffDataProvider({ children }) {
     await apiFetch(`/maintenance/${task.requestId}/repair-report`, {
       method: 'POST',
       body: {
-        actionPerformed: (steps.split('\n')[0] || (unserviceable ? 'Assessed as unserviceable' : 'Repair completed')).slice(0, 150),
+        actionPerformed: (String(updates.actionPerformed || '').trim() || steps.split('\n')[0] || (unserviceable ? 'Assessed as unserviceable' : 'Repair completed')).slice(0, 150),
         repairSteps: steps || null,
         partsReplaced: String(updates.partsReplaced || '').trim() || null,
         repairCost: cost === '' ? null : Number(cost),
         proposedOutcome: unserviceable ? 'Unserviceable' : 'Repaired',
         unserviceableReason: unserviceable ? String(updates.unserviceableReason || '').trim() : null,
+        evidenceFileName: updates.evidenceFileName || null,
       },
     })
     await refresh()
     setConfirmation({ id: task.assetId, name: task.asset, status: 'For Review', text: 'Repair report sent for review' })
     return { ...task, status: 'For Review' }
+  }, [data.tasks, refresh])
+
+  /** Tells the administrator work has begun (POST /api/maintenance/{id}/start): Assigned → In Progress. */
+  const startTask = useCallback(async (taskId) => {
+    requireOnline()
+    const task = data.tasks.find((item) => item.id === taskId)
+    if (!task) throw new Error(`Maintenance task ${taskId} could not be found.`)
+    await apiFetch(`/maintenance/${task.requestId}/start`, { method: 'POST' })
+    await refresh()
+    setConfirmation({ id: task.assetId, name: task.asset, status: 'In Progress', text: 'Repair started' })
   }, [data.tasks, refresh])
 
   const value = useMemo(() => ({
@@ -144,8 +167,9 @@ export function StaffDataProvider({ children }) {
     online,
     createTask,
     updateTask,
+    startTask,
     refresh,
-  }), [data, loading, error, online, createTask, updateTask, refresh])
+  }), [data, loading, error, online, createTask, updateTask, startTask, refresh])
 
   return (
     <StaffDataContext.Provider value={value}>

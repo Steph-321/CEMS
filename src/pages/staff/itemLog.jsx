@@ -41,7 +41,7 @@ function ItemLog({ setPath, assetId }) {
       <StaffLayout setPath={setPath} activePath="inventory">
         <section className="staff-repair-not-found">
           <h1>{loading ? 'Loading item…' : 'Item not found'}</h1>
-          {!loading && <p>No item with asset ID “{assetId}” is in your department's inventory.</p>}
+          {!loading && <p>No item with equipment ID “{assetId}” is in your department's inventory.</p>}
           <button type="button" onClick={() => navigate('/staff/inventory')}>Back to inventory</button>
         </section>
       </StaffLayout>
@@ -80,7 +80,7 @@ function ItemLog({ setPath, assetId }) {
             <h1>{equipment.name}</h1>
             <p>{equipment.model || equipment.category}</p>
             <dl>
-              <div><dt>Asset ID</dt><dd>{equipment.id}</dd></div>
+              <div><dt>Equipment ID</dt><dd>{equipment.id}</dd></div>
               <div><dt>Location</dt><dd>{equipment.location}</dd></div>
               <div><dt>Status</dt><dd>{STATUS_CONFIG[equipment.status]?.label || equipment.status}</dd></div>
               <div><dt>Condition</dt><dd>{equipment.condition || 'Not recorded'}</dd></div>

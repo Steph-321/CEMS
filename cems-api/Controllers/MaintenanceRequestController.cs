@@ -80,11 +80,18 @@ namespace cems_api.Controllers
                     l.UnserviceableReason,
                     l.StartedAt,
                     l.CompletedAt,
+                    EvidenceFileName = l.EvidenceUrl,
                     Technician = Db.Users.Where(u => u.UserId == l.TechnicianUserId).Select(u => u.FullName).FirstOrDefault(),
                 })
                 .ToListAsync();
 
-            return Ok(new { Request = summary, History = history, RepairReports = repairReports });
+            var attachment = await Db.MaintenanceRequests.Where(r => r.RequestId == id).Select(r => r.AttachmentUrl).FirstAsync();
+            var inspection = await Db.Inspections.AsNoTracking()
+                .Where(i => i.FollowUpRequestId == id)
+                .Select(i => new { i.InspectionId, i.ScheduleId, i.InspectedAt, i.Outcome, i.ConditionFound, Findings = i.InspectionNotes })
+                .FirstOrDefaultAsync();
+
+            return Ok(new { Request = summary, History = history, RepairReports = repairReports, AttachmentFileName = attachment, FromInspection = inspection });
         }
 
         // ── GET /api/maintenance/{id}/staff-options ──────────
@@ -125,10 +132,55 @@ namespace cems_api.Controllers
             if (!Severities.Contains(input.Severity))
                 return Fail(400, $"Severity must be one of: {string.Join(", ", Severities)}.");
             if (string.IsNullOrWhiteSpace(input.Description)) return Fail(400, "Describe the problem.");
+            var (photo, photoError) = CheckUpload(input.PhotoFileName);
+            if (photoError is not null) return Fail(400, photoError);
 
-            var equipment = await Db.Equipment.AsNoTracking().FirstOrDefaultAsync(e => e.EquipmentId == input.EquipmentId);
-            if (equipment is null || equipment.IsArchived || equipment.DepartmentId != caller.DepartmentId)
-                return Fail(400, "Select active equipment from your department.");
+            await using var transaction = await Db.Database.BeginTransactionAsync();
+            Equipment? equipment;
+            if (input.EquipmentId is not null)
+            {
+                equipment = await Db.Equipment.FirstOrDefaultAsync(e => e.EquipmentId == input.EquipmentId);
+                if (equipment is null || equipment.IsArchived || equipment.DepartmentId != caller.DepartmentId)
+                    return Fail(400, "Select active equipment from your department.");
+            }
+            else if (input.ManualAsset is not null && caller.DepartmentId is not null)
+            {
+                var categoryId = await Db.EquipmentCategories.AsNoTracking()
+                    .Where(c => !c.IsArchived)
+                    .Select(c => (int?)c.CategoryId)
+                    .FirstOrDefaultAsync();
+                if (categoryId is null) return Fail(400, "No active equipment category is available.");
+
+                equipment = new Equipment
+                {
+                    DepartmentId = caller.DepartmentId.Value,
+                    CategoryId = categoryId.Value,
+                    AssetCode = $"MANUAL-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..40],
+                    StaffAssetTag = input.ManualAsset.AssetTag.Trim(),
+                    EquipmentName = input.ManualAsset.Name.Trim(),
+                    SerialNumber = Clean(input.ManualAsset.SerialNumber),
+                    Location = Clean(input.ManualAsset.Location),
+                    AssetDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                    Condition = "Needs Repair",
+                    AvailabilityStatus = "Available",
+                    AcquisitionCost = 0,
+                    CreatedAt = DateTime.UtcNow,
+                };
+                Db.Equipment.Add(equipment);
+                await Db.SaveChangesAsync();
+                Db.EquipmentStatusHistories.Add(new EquipmentStatusHistory
+                {
+                    EquipmentId = equipment.EquipmentId,
+                    ChangedByUserId = caller.UserId,
+                    NewStatus = equipment.AvailabilityStatus,
+                    NewCondition = equipment.Condition,
+                    ChangeNotes = "Created from an unregistered equipment report.",
+                });
+            }
+            else
+            {
+                return Fail(400, "Enter the unregistered equipment details.");
+            }
 
             var open = await Db.MaintenanceRequests.AsNoTracking()
                 .Where(r => r.EquipmentId == equipment.EquipmentId && OpenStatuses.Contains(r.RequestStatus))
@@ -137,7 +189,6 @@ namespace cems_api.Controllers
             if (open is not null)
                 return Fail(409, $"{equipment.AssetCode} already has an open request ({open}). Add details there instead.");
 
-            await using var transaction = await Db.Database.BeginTransactionAsync();
             var request = new MaintenanceRequest
             {
                 RequestCode = await NextRequestCodeAsync(),
@@ -146,13 +197,14 @@ namespace cems_api.Controllers
                 IssueCategory = input.IssueCategory,
                 Severity = input.Severity,
                 Description = input.Description.Trim(),
+                AttachmentUrl = photo,
                 RequestStatus = "Unassigned",
                 SubmittedAt = DateTime.UtcNow,
             };
             Db.MaintenanceRequests.Add(request);
             await Db.SaveChangesAsync();
 
-            AddHistory(request.RequestId, caller, null, "Unassigned", "Request submitted.");
+            AddHistory(request, caller, null, "Unassigned", "Request submitted.");
             await NotifyAdministratorsAsync(equipment.DepartmentId, request, $"New maintenance request {request.RequestCode}",
                 $"{equipment.AssetCode} {equipment.EquipmentName}: {input.IssueCategory} ({input.Severity}). Assign a staff member.");
             await Db.SaveChangesAsync();
@@ -193,7 +245,7 @@ namespace cems_api.Controllers
 
             var reassigned = current is not null;
             var newStatus = request!.RequestStatus == "In Progress" ? "In Progress" : "Assigned";
-            AddHistory(id, caller, request.RequestStatus, newStatus,
+            AddHistory(request!, caller, request.RequestStatus, newStatus,
                 $"{(reassigned ? "Reassigned" : "Assigned")} to {staff.FullName}.{(Clean(input.Note) is { } note ? $" {note}" : "")}");
             request.RequestStatus = newStatus;
             Notify(staff.UserId, request, $"You were assigned {request.RequestCode}",
@@ -213,7 +265,7 @@ namespace cems_api.Controllers
             if (error is not null) return error;
             if (!await IsAssignedAsync(id, caller!.UserId)) return Fail(403, "Only the assigned staff member can start this repair.");
 
-            AddHistory(id, caller, request!.RequestStatus, "In Progress", "Repair started.");
+            AddHistory(request!, caller, request!.RequestStatus, "In Progress", "Repair started.");
             request.RequestStatus = "In Progress";
             SetEquipmentStatus(request.Equipment!, "Under Maintenance", null, caller, $"Repair started for {request.RequestCode}.");
             await Db.SaveChangesAsync();
@@ -242,6 +294,8 @@ namespace cems_api.Controllers
             if (input.ProposedOutcome == "Unserviceable" && string.IsNullOrWhiteSpace(input.UnserviceableReason))
                 return Fail(400, "Explain why the equipment cannot be repaired.");
             if (string.IsNullOrWhiteSpace(input.ActionPerformed)) return Fail(400, "Describe the action performed.");
+            var (evidence, evidenceError) = CheckUpload(input.EvidenceFileName);
+            if (evidenceError is not null) return Fail(400, evidenceError);
 
             var startedAt = await Db.MaintenanceRequestHistories
                 .Where(h => h.RequestId == id && h.ToStatus == "In Progress")
@@ -263,11 +317,12 @@ namespace cems_api.Controllers
                 UnserviceableReason = Clean(input.UnserviceableReason),
                 StartedAt = startedAt ?? DateTime.UtcNow,
                 CompletedAt = DateTime.UtcNow,
+                EvidenceUrl = evidence,
             });
 
             if (request.RequestStatus == "Assigned")
                 SetEquipmentStatus(request.Equipment!, "Under Maintenance", null, caller, $"Repair recorded for {request.RequestCode}.");
-            AddHistory(id, caller, request.RequestStatus, "For Review",
+            AddHistory(request!, caller, request.RequestStatus, "For Review",
                 $"Repair report submitted: {input.ActionPerformed.Trim()} (proposed: {input.ProposedOutcome}).");
             request.RequestStatus = "For Review";
             if (caller.Role == Roles.Staff)
@@ -288,7 +343,7 @@ namespace cems_api.Controllers
             var (caller, request, error) = await LoadAsync(id, "For Review");
             if (error is not null) return error;
 
-            AddHistory(id, caller!, request!.RequestStatus, "In Progress", $"Returned for correction: {input.Note!.Trim()}");
+            AddHistory(request!, caller!, request!.RequestStatus, "In Progress", $"Returned for correction: {input.Note!.Trim()}");
             request.RequestStatus = "In Progress";
             var technician = await Db.MaintenanceAssignments
                 .Where(a => a.RequestId == id && a.AssignmentStatus == "Active")
@@ -315,7 +370,7 @@ namespace cems_api.Controllers
             var latestReport = await Db.MaintenanceLogs.Where(l => l.RequestId == id).OrderByDescending(l => l.MaintenanceLogId).FirstOrDefaultAsync();
             if (latestReport is not null) latestReport.MaintenanceStatus = input.Outcome;
 
-            AddHistory(id, caller!, request!.RequestStatus, input.Outcome,
+            AddHistory(request!, caller!, request!.RequestStatus, input.Outcome,
                 $"Closed as {input.Outcome}.{(Clean(input.Note) is { } note ? $" {note}" : "")}");
             request.RequestStatus = input.Outcome;
             request.ClosedAt = DateTime.UtcNow;
@@ -350,7 +405,7 @@ namespace cems_api.Controllers
             if (request!.RequestStatus == "In Progress" && request.Equipment!.AvailabilityStatus == "Under Maintenance")
                 SetEquipmentStatus(request.Equipment, "Available", null, caller, $"{request.RequestCode} was cancelled.");
 
-            AddHistory(id, caller, request.RequestStatus, "Cancelled", $"Cancelled: {input.Note!.Trim()}");
+            AddHistory(request!, caller, request.RequestStatus, "Cancelled", $"Cancelled: {input.Note!.Trim()}");
             request.RequestStatus = "Cancelled";
             request.ClosedAt = DateTime.UtcNow;
             await NotifyParticipantsAsync(request, $"{request.RequestCode} was cancelled", input.Note.Trim());
@@ -374,7 +429,7 @@ namespace cems_api.Controllers
             if (notified == 0)
                 return Fail(409, "This department has no active Administrator. Create one in User Management first.");
 
-            AddHistory(id, caller!, "Unassigned", "Unassigned", $"SuperAdmin reminded {notified} department administrator(s).");
+            AddHistory(request!, caller!, "Unassigned", "Unassigned", $"SuperAdmin reminded {notified} department administrator(s).");
             await Db.SaveChangesAsync();
             return Ok(new { notified });
         }
@@ -438,15 +493,20 @@ namespace cems_api.Controllers
         private Task<bool> IsAssignedAsync(int requestId, int userId) =>
             Db.MaintenanceAssignments.AnyAsync(a => a.RequestId == requestId && a.StaffUserId == userId && a.AssignmentStatus == "Active");
 
-        private void AddHistory(int requestId, Caller caller, string? from, string to, string note) =>
+        /// <summary>Records a status change on the request's timeline and in the activity log.</summary>
+        private void AddHistory(MaintenanceRequest request, Caller caller, string? from, string to, string note)
+        {
             Db.MaintenanceRequestHistories.Add(new MaintenanceRequestHistory
             {
-                RequestId = requestId,
+                RequestId = request.RequestId,
                 ChangedByUserId = caller.UserId,
                 FromStatus = from,
                 ToStatus = to,
                 Note = note.Length > 500 ? note[..500] : note,
             });
+            var change = from is null || from == to ? to : $"{from} → {to}";
+            LogActivity(caller.UserId, "Maintenance", $"{request.RequestCode} ({change}): {note}", request.EquipmentId);
+        }
 
         private void Notify(int userId, MaintenanceRequest request, string title, string message) =>
             Db.Notifications.Add(new Notification
@@ -460,15 +520,8 @@ namespace cems_api.Controllers
             });
 
         /// <summary>Notifies every active Administrator of the department. Returns how many were notified.</summary>
-        private async Task<int> NotifyAdministratorsAsync(int departmentId, MaintenanceRequest request, string title, string message)
-        {
-            var admins = await Db.Users.AsNoTracking()
-                .Where(u => u.DepartmentId == departmentId && u.Role!.RoleName == Roles.Administrator && u.AccountStatus == "Active")
-                .Select(u => u.UserId)
-                .ToListAsync();
-            admins.ForEach(adminId => Notify(adminId, request, title, message));
-            return admins.Count;
-        }
+        private Task<int> NotifyAdministratorsAsync(int departmentId, MaintenanceRequest request, string title, string message) =>
+            NotifyDepartmentAdminsAsync(departmentId, "Maintenance", title, message, request.EquipmentId, request.RequestId);
 
         /// <summary>Tells the reporter and the assigned technician about a final outcome.</summary>
         private async Task NotifyParticipantsAsync(MaintenanceRequest request, string title, string message)
@@ -480,18 +533,6 @@ namespace cems_api.Controllers
                 .FirstOrDefaultAsync();
             foreach (var userId in new[] { request.ReporterUserId, technician }.Where(u => u is not null).Distinct())
                 Notify(userId!.Value, request, title, message);
-        }
-
-        /// <summary>Request codes look like MR-2026-00001 (year submitted, running number).</summary>
-        private async Task<string> NextRequestCodeAsync()
-        {
-            var prefix = $"MR-{DateTime.UtcNow.Year}-";
-            var codes = await Db.MaintenanceRequests.AsNoTracking()
-                .Where(r => r.RequestCode.StartsWith(prefix))
-                .Select(r => r.RequestCode)
-                .ToListAsync();
-            var last = codes.Select(c => int.TryParse(c[prefix.Length..], out var n) ? n : 0).DefaultIfEmpty(0).Max();
-            return $"{prefix}{last + 1:D5}";
         }
 
         private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
