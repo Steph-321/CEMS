@@ -4,13 +4,21 @@ namespace cems_api.DTOs
 {
     public class CreateMaintenanceRequest
     {
-        [Range(1, int.MaxValue, ErrorMessage = "Select the equipment.")]
-        public int EquipmentId { get; set; }
+        public int? EquipmentId { get; set; }
+        public ManualMaintenanceAsset? ManualAsset { get; set; }
         [Required] public string IssueCategory { get; set; } = string.Empty;
         [Required] public string Severity { get; set; } = string.Empty;
         [Required, MaxLength(2000)] public string Description { get; set; } = string.Empty;
         /// <summary>Optional photo of the problem: the name POST /api/files returned.</summary>
         [MaxLength(64)] public string? PhotoFileName { get; set; }
+    }
+
+    public class ManualMaintenanceAsset
+    {
+        [Required, MaxLength(120)] public string Name { get; set; } = string.Empty;
+        [Required, MaxLength(60)] public string AssetTag { get; set; } = string.Empty;
+        [MaxLength(100)] public string? SerialNumber { get; set; }
+        [MaxLength(150)] public string? Location { get; set; }
     }
 
     public class AssignMaintenanceRequest

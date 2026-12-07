@@ -135,9 +135,52 @@ namespace cems_api.Controllers
             var (photo, photoError) = CheckUpload(input.PhotoFileName);
             if (photoError is not null) return Fail(400, photoError);
 
-            var equipment = await Db.Equipment.AsNoTracking().FirstOrDefaultAsync(e => e.EquipmentId == input.EquipmentId);
-            if (equipment is null || equipment.IsArchived || equipment.DepartmentId != caller.DepartmentId)
-                return Fail(400, "Select active equipment from your department.");
+            await using var transaction = await Db.Database.BeginTransactionAsync();
+            Equipment? equipment;
+            if (input.EquipmentId is not null)
+            {
+                equipment = await Db.Equipment.FirstOrDefaultAsync(e => e.EquipmentId == input.EquipmentId);
+                if (equipment is null || equipment.IsArchived || equipment.DepartmentId != caller.DepartmentId)
+                    return Fail(400, "Select active equipment from your department.");
+            }
+            else if (input.ManualAsset is not null && caller.DepartmentId is not null)
+            {
+                var categoryId = await Db.EquipmentCategories.AsNoTracking()
+                    .Where(c => !c.IsArchived)
+                    .Select(c => (int?)c.CategoryId)
+                    .FirstOrDefaultAsync();
+                if (categoryId is null) return Fail(400, "No active equipment category is available.");
+
+                equipment = new Equipment
+                {
+                    DepartmentId = caller.DepartmentId.Value,
+                    CategoryId = categoryId.Value,
+                    AssetCode = $"MANUAL-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..40],
+                    StaffAssetTag = input.ManualAsset.AssetTag.Trim(),
+                    EquipmentName = input.ManualAsset.Name.Trim(),
+                    SerialNumber = Clean(input.ManualAsset.SerialNumber),
+                    Location = Clean(input.ManualAsset.Location),
+                    AssetDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                    Condition = "Needs Repair",
+                    AvailabilityStatus = "Available",
+                    AcquisitionCost = 0,
+                    CreatedAt = DateTime.UtcNow,
+                };
+                Db.Equipment.Add(equipment);
+                await Db.SaveChangesAsync();
+                Db.EquipmentStatusHistories.Add(new EquipmentStatusHistory
+                {
+                    EquipmentId = equipment.EquipmentId,
+                    ChangedByUserId = caller.UserId,
+                    NewStatus = equipment.AvailabilityStatus,
+                    NewCondition = equipment.Condition,
+                    ChangeNotes = "Created from an unregistered equipment report.",
+                });
+            }
+            else
+            {
+                return Fail(400, "Enter the unregistered equipment details.");
+            }
 
             var open = await Db.MaintenanceRequests.AsNoTracking()
                 .Where(r => r.EquipmentId == equipment.EquipmentId && OpenStatuses.Contains(r.RequestStatus))
@@ -146,7 +189,6 @@ namespace cems_api.Controllers
             if (open is not null)
                 return Fail(409, $"{equipment.AssetCode} already has an open request ({open}). Add details there instead.");
 
-            await using var transaction = await Db.Database.BeginTransactionAsync();
             var request = new MaintenanceRequest
             {
                 RequestCode = await NextRequestCodeAsync(),

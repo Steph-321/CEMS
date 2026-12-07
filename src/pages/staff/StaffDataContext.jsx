@@ -39,7 +39,7 @@ function toTask(row, myId) {
     reporter: row.reportedBy || 'Staff',
     technician: row.assignedTo || 'Unassigned',
     description: row.description,
-    date: new Date(row.submittedAt).toLocaleDateString(),
+    date: new Date(row.submittedAt).toLocaleString(),
     createdAt: row.submittedAt,
     updatedAt: row.closedAt || row.submittedAt,
     repairCost: row.repairCost ?? '',
@@ -100,15 +100,27 @@ export function StaffDataProvider({ children }) {
     if (!navigator.onLine) throw new Error('You are offline. Your entries are kept; send them again when you have signal.')
   }
 
-  /** Reports a problem on a registered asset (POST /api/maintenance). Unknown codes are rejected, not invented. */
-  const createTask = useCallback(async ({ assetId, issue, severity, description, photoFileName }) => {
+  /** Reports a problem on a registered asset, or registers the supplied manual asset with the report. */
+  const createTask = useCallback(async ({ assetId, manualAsset, issue, severity, description, photoFileName }) => {
     requireOnline()
     const code = String(assetId || '').trim().toLowerCase()
     const asset = data.assets.find((item) => item.id.toLowerCase() === code || item.serial.toLowerCase() === code)
-    if (!asset) throw new Error(`"${assetId}" is not in your department's inventory. Check the label, or ask your administrator to register it.`)
-    const row = await apiFetch('/maintenance', { method: 'POST', body: { equipmentId: asset.equipmentId, issueCategory: issue, severity, description, photoFileName: photoFileName || null } })
+    if (!asset && (!manualAsset?.name?.trim() || !manualAsset?.assetTag?.trim())) {
+      throw new Error('Enter the unregistered equipment name and asset/tag ID.')
+    }
+    const row = await apiFetch('/maintenance', {
+      method: 'POST',
+      body: {
+        equipmentId: asset?.equipmentId || null,
+        manualAsset: asset ? null : manualAsset,
+        issueCategory: issue,
+        severity,
+        description,
+        photoFileName: photoFileName || null,
+      },
+    })
     await refresh()
-    setConfirmation({ id: asset.id, name: asset.name, status: 'Unassigned', text: 'Problem reported to your administrator' })
+    setConfirmation({ id: row.assetCode, name: row.equipmentName, status: 'Unassigned', text: 'Problem reported to your administrator' })
     return toTask(row, getCurrentUser()?.id)
   }, [data.assets, refresh])
 
