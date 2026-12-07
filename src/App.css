@@ -10994,6 +10994,133 @@ color: #fff;
   padding: 18px 0 4px;
 }
 
+.staff-dashboard-next-action {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #fecdd3;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fff8f8, #fff);
+  padding: 14px 16px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, .045);
+}
+
+.staff-next-action-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #fff0f1;
+  color: #b81f27;
+}
+
+.staff-next-action-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.staff-dashboard-next-action.inspection .staff-next-action-icon {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.staff-dashboard-next-action.complete {
+  border-color: #dbe5df;
+  background: linear-gradient(135deg, #f8fcf9, #fff);
+}
+
+.staff-dashboard-next-action.complete .staff-next-action-icon {
+  background: #edf8f0;
+  color: #287346;
+}
+
+.staff-next-action-copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.staff-next-action-eyebrow {
+  margin: 0;
+  color: #b81f27;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.staff-dashboard-next-action.inspection .staff-next-action-eyebrow {
+  color: #6d28d9;
+}
+
+.staff-dashboard-next-action.complete .staff-next-action-eyebrow {
+  color: #287346;
+}
+
+.staff-next-action-copy h2 {
+  overflow: hidden;
+  margin: 0;
+  color: #1e293b;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staff-next-action-copy > p:last-child {
+  overflow: hidden;
+  margin: 0;
+  color: #526075;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staff-next-action-button {
+  min-height: 36px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #fda4af;
+  border-radius: 10px;
+  background: #fff;
+  padding: 0 11px;
+  color: #b81f27;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.staff-next-action-button:hover {
+  background: #fff0f1;
+}
+
+.staff-next-action-button span {
+  font-size: 17px;
+  line-height: 1;
+}
+
+@media (max-width: 520px) {
+  .staff-dashboard-next-action {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 10px;
+    padding: 13px;
+  }
+
+  .staff-next-action-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .staff-next-action-button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 .staff-dashboard-stage .staff-focus-card,
 .staff-dashboard-stage .staff-health-breakdown button,
 .staff-dashboard-stage .staff-schedule-dashboard-item {

@@ -41,11 +41,38 @@ function Dashboard({ setPath }) {
   const todayDateTime = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
   const needsAction = tickets.filter((ticket) => ticket.actionable)
   const notUsable = assets.filter((asset) => asset.status === 'Out of Service').length
-  const equipmentToWatch = assets.filter((asset) => ['Out of Service', 'Under Maintenance', 'Needs Inspection'].includes(asset.status)).length
   const recentReports = tickets
     .filter((ticket) => !ticket.actionable)
     .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))
     .slice(0, 5)
+  const nextAction = needsAction[0]
+    ? {
+      type: 'repair',
+      eyebrow: 'Assigned repair',
+      title: needsAction[0].issue || 'Review assigned repair',
+      detail: `${needsAction[0].id} · ${needsAction[0].asset}`,
+      actionLabel: 'Open repair',
+      onOpen: () => viewReport(needsAction[0].id),
+    }
+    : overdueInspections[0]
+      ? {
+        type: 'inspection',
+        eyebrow: 'Overdue inspection',
+        title: overdueInspections[0].title,
+        detail: `${overdueInspections[0].equipment} · ${overdueInspections[0].location}`,
+        actionLabel: 'Open inspection',
+        onOpen: () => viewInspection(overdueInspections[0]),
+      }
+      : upcomingInspections[0]
+        ? {
+          type: 'inspection',
+          eyebrow: 'Next inspection',
+          title: upcomingInspections[0].title,
+          detail: `${formatDate(upcomingInspections[0].date, { month: 'short', day: 'numeric' })} · ${upcomingInspections[0].start}`,
+          actionLabel: 'View schedule',
+          onOpen: () => viewInspection(upcomingInspections[0]),
+        }
+        : null
 
   const navigate = (path) => {
     window.history.pushState({}, '', path)
@@ -193,6 +220,20 @@ function Dashboard({ setPath }) {
         </button>
       </section>
 
+      <section className={`staff-dashboard-next-action${nextAction ? ` ${nextAction.type}` : ' complete'}`} aria-labelledby="staff-dashboard-next-action-title">
+        <div className="staff-next-action-icon"><StaffIcon name={nextAction?.type === 'inspection' ? 'calendar' : nextAction ? 'tasks' : 'bell'} /></div>
+        <div className="staff-next-action-copy">
+          <p className="staff-next-action-eyebrow">{nextAction?.eyebrow || 'Next action'}</p>
+          <h2 id="staff-dashboard-next-action-title">{nextAction?.title || 'You’re all caught up'}</h2>
+          <p>{nextAction?.detail || 'There are no urgent repairs or overdue inspections right now.'}</p>
+        </div>
+        {nextAction ? (
+          <button type="button" className="staff-next-action-button" onClick={nextAction.onOpen}>{nextAction.actionLabel} <span aria-hidden="true">›</span></button>
+        ) : (
+          <button type="button" className="staff-next-action-button" onClick={() => navigate('/staff/inventory')}>View inventory <span aria-hidden="true">›</span></button>
+        )}
+      </section>
+
       <section className="staff-notice-section">
         <div className="staff-notice-heading">
           <h2>Assigned to you</h2>
@@ -256,39 +297,6 @@ function Dashboard({ setPath }) {
             </button>
           </div>
         )}
-      </section>
-
-      <section className="staff-dashboard-focus" aria-labelledby="staff-dashboard-focus-title">
-        <div className="staff-dashboard-widget-heading">
-          <div>
-            <p className="staff-dashboard-widget-kicker">Your workspace</p>
-            <h2 id="staff-dashboard-focus-title">Shift focus</h2>
-          </div>
-          <span>{needsAction.length + overdueInspections.length ? 'Needs attention' : 'Looking good'}</span>
-        </div>
-        <div className="staff-focus-grid">
-          <button type="button" className={`staff-focus-card${needsAction.length ? ' priority' : ''}`} onClick={() => navigate('/staff/notifications')}>
-            <span className="staff-focus-icon"><StaffIcon name="tasks" /></span>
-            <span className="staff-focus-copy"><strong>{needsAction.length}</strong><small>assigned {needsAction.length === 1 ? 'repair' : 'repairs'}</small></span>
-            <b aria-hidden="true">›</b>
-          </button>
-          <button type="button" className={`staff-focus-card${overdueInspections.length ? ' priority' : ''}`} onClick={() => navigate('/staff/calendar')}>
-            <span className="staff-focus-icon calendar"><StaffIcon name="calendar" /></span>
-            <span className="staff-focus-copy"><strong>{upcomingInspections.length}</strong><small>upcoming {upcomingInspections.length === 1 ? 'inspection' : 'inspections'}</small></span>
-            <b aria-hidden="true">›</b>
-          </button>
-          <button type="button" className={`staff-focus-card${equipmentToWatch ? ' watch' : ''}`} onClick={() => navigate('/staff/inventory')}>
-            <span className="staff-focus-icon inventory"><StaffIcon name="computer" /></span>
-            <span className="staff-focus-copy"><strong>{equipmentToWatch}</strong><small>items to watch</small></span>
-            <b aria-hidden="true">›</b>
-          </button>
-        </div>
-        <div className="staff-focus-note">
-          <span className="staff-focus-note-mark"><StaffIcon name={needsAction.length || overdueInspections.length ? 'bell' : 'tasks'} /></span>
-          <p>{needsAction.length || overdueInspections.length
-            ? 'Start with the items marked for attention to keep today on track.'
-            : 'No urgent items right now. You are ready for a smooth shift.'}</p>
-        </div>
       </section>
 
       <section className="staff-dashboard-health" aria-labelledby="staff-dashboard-health-title">
