@@ -26,7 +26,7 @@ namespace cems_api.Services
 
         public string CreateAuthorizationUrl(string state)
         {
-            EnsureClientConfigured();
+            EnsureConfigured();
 
             var request = (GoogleAuthorizationCodeRequestUrl)
                 _flow.CreateAuthorizationCodeRequest(GetRedirectUri());
@@ -38,7 +38,7 @@ namespace cems_api.Services
 
         public async Task ExchangeCodeAsync(string code, CancellationToken cancellationToken)
         {
-            EnsureClientConfigured();
+            EnsureConfigured();
 
             var previousToken = await _flow.LoadTokenAsync(SystemAccountId, cancellationToken);
             var token = await _flow.ExchangeCodeForTokenAsync(
@@ -68,7 +68,7 @@ namespace cems_api.Services
 
         public async Task<UserCredential> GetCredentialAsync(CancellationToken cancellationToken)
         {
-            EnsureClientConfigured();
+            EnsureConfigured();
 
             var token = await _flow.LoadTokenAsync(SystemAccountId, cancellationToken);
             if (string.IsNullOrWhiteSpace(token?.RefreshToken))
@@ -88,16 +88,16 @@ namespace cems_api.Services
                 return "http://localhost:5000/signin-google";
 
             throw new GoogleIntegrationConfigurationException(
-                "GOOGLE_REDIRECT_URI is required outside local development.");
+                "GOOGLE_REDIRECT_URI must be configured outside local development.");
         }
 
-        private void EnsureClientConfigured()
+        private void EnsureConfigured()
         {
             if (string.IsNullOrWhiteSpace(_configuration["GOOGLE_CLIENT_ID"]) ||
                 string.IsNullOrWhiteSpace(_configuration["GOOGLE_CLIENT_SECRET"]))
             {
                 throw new GoogleIntegrationConfigurationException(
-                    "Google OAuth client credentials are missing. Configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.");
+                    "Google OAuth client credentials are missing. For local development, set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET with dotnet user-secrets. A Google API key cannot authenticate Gmail or Calendar.");
             }
         }
     }

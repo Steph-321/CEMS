@@ -16,10 +16,10 @@ namespace cems_api.Middleware
         {
             var (statusCode, title, detail) = exception switch
             {
-                GoogleIntegrationConfigurationException =>
+                GoogleIntegrationConfigurationException configurationException =>
                     (StatusCodes.Status503ServiceUnavailable,
                      "Google integration is not configured.",
-                     "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in API configuration, then restart the API. For local development, use dotnet user-secrets from the cems-api directory. The local redirect URI defaults to http://localhost:5000/signin-google."),
+                     configurationException.Message),
                 GoogleIntegrationNotConnectedException =>
                     (StatusCodes.Status503ServiceUnavailable,
                      "Google account is not connected.",

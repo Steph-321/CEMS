@@ -92,16 +92,6 @@ builder.Services.AddRateLimiter(options =>
             retryAfterSeconds
         }, cancellationToken);
     };
-    options.AddPolicy("user-registration-start", context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 10,
-                Window = TimeSpan.FromHours(1),
-                QueueLimit = 0,
-                AutoReplenishment = true,
-            }));
     options.AddPolicy("user-registration-verify", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -157,6 +147,7 @@ builder.Services.AddScoped<IGoogleOAuthService, GoogleOAuthService>();
 builder.Services.AddScoped<IGoogleOAuthStateStore, GoogleOAuthStateStore>();
 builder.Services.AddScoped<IGoogleEmailService, GoogleEmailService>();
 builder.Services.AddScoped<UserEmailVerificationService>();
+builder.Services.AddSingleton<UserEmailVerificationRequestRateLimiter>();
 builder.Services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
 builder.Services.AddSingleton<FileStorage>();
 builder.Services.AddHostedService<ScheduleAlertService>();

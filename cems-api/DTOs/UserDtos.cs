@@ -22,13 +22,16 @@ namespace cems_api.DTOs
     public class CreateUserRequest
     {
         [Required, MaxLength(120)] public string FullName { get; set; } = string.Empty;
-        [Required, MaxLength(59)]  public string Username { get; set; } = string.Empty;
-        [Required, MaxLength(150), EmailAddress] public string Email { get; set; } = string.Empty;
-        /// <summary>"Administrator" or "Staff". Administrators may only create Staff.</summary>
+        [Required, MaxLength(59)] public string Username { get; set; } = string.Empty;
+        [MaxLength(150)] public string? Email { get; set; }
         [Required] public string Role { get; set; } = "Staff";
-        /// <summary>Required from SuperAdmin; ignored for Administrators (their own department is used).</summary>
         public int? DepartmentId { get; set; }
         [Required] public string TemporaryPassword { get; set; } = string.Empty;
+    }
+
+    public sealed class StartEmailVerificationRequest
+    {
+        [Required, MaxLength(150)] public string Email { get; set; } = string.Empty;
     }
 
     public sealed class VerifyUserEmailRequest
@@ -36,7 +39,7 @@ namespace cems_api.DTOs
         public string? Code { get; set; }
     }
 
-    public sealed record UserRegistrationVerificationResponse(
+    public sealed record EmailVerificationChallengeResponse(
         Guid VerificationId,
         string Email,
         DateTime ExpiresAt,

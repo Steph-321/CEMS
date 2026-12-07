@@ -7,9 +7,8 @@ Administrator or Super Admin JWT.
 
 ## Configuration
 
-For local development, store the OAuth client credentials with .NET User
-Secrets; the API project is configured to load them in Development. Never put
-OAuth secrets, access tokens, or refresh tokens in source control:
+For local development, store OAuth client credentials with .NET User Secrets.
+Never add OAuth secrets, access tokens, or refresh tokens to source control:
 
 | Variable | Purpose |
 | --- | --- |
@@ -22,10 +21,18 @@ Create a **Web application** OAuth client in Google Cloud Console. Enable the
 Gmail API and Google Calendar API, add
 `http://localhost:5000/signin-google` as an authorized redirect URI, and
 configure the OAuth consent screen. If the consent screen is in Testing, add
-the Google account that will authorize CEMS as a test user. An API key is not
-a substitute for this OAuth client.
+the Google account that will authorize CEMS as a test user. An API key cannot
+authenticate Gmail or Calendar.
 
-Set the client ID and secret locally without committing them:
+If Google displays “Access blocked” or “developer-approved testers”
+(`403 access_denied`), add the account you are authorizing with under
+**Google Auth Platform → Audience → Test users** in the same Google Cloud
+project, then retry with that account. This is a Google Cloud consent-screen
+setting; restarting the CEMS API will not resolve it. For production access
+outside the test-user list, publish the app and complete any Google
+verification required for its scopes.
+
+Store the OAuth client ID and secret locally without committing them:
 
 ```powershell
 dotnet user-secrets set "GOOGLE_CLIENT_ID" "<OAuth client ID>" --project cems-api
@@ -38,6 +45,37 @@ The local redirect URI defaults to
 Console. For production, provide all three OAuth settings through the hosting
 environment or a managed secret store, with the redirect URI registered for
 that deployment. Restart the API after changing credentials.
+
+## Start or restart the backend API
+
+The ASP.NET Core API project is in `cems-api` and listens at
+`http://localhost:5000`. From the repository root, start it with:
+
+```powershell
+dotnet run --project .\cems-api
+```
+
+Stop an API running in that terminal with `Ctrl+C`, then run the command again.
+If it is running in another terminal, find and verify the listener before
+stopping it:
+
+```powershell
+$listener = Get-NetTCPConnection -LocalPort 5000 -State Listen |
+    Select-Object -First 1
+if ($listener) {
+    $api = Get-Process -Id $listener.OwningProcess
+    if ($api.ProcessName -ne "cems-api") {
+        throw "Port 5000 is used by $($api.ProcessName), not cems-api."
+    }
+    Stop-Process -Id $api.Id
+}
+dotnet run --project .\cems-api
+```
+
+`npm run dev` reuses an API already listening on port 5000. Restarting Vite
+does not restart that API process, so restart it separately after changing
+OAuth credentials. The local .NET setup uses User Secrets; adding a `.env` file
+does not configure the API unless an explicit dotenv loader is added.
 
 The OAuth grant requests only Gmail send and Calendar event scopes. The
 authorization flow requests offline access and consent so Google can return a
@@ -57,35 +95,39 @@ Apply the database migration before starting the integration:
 dotnet run --project cems-api -- database-update
 ```
 
-## Administrator and Technician email verification
+## User creation and email verification
 
-Creating an Administrator or Technician starts a pending registration and sends
-a six-digit OTP through the connected CEMS Gmail account. The user row is
-created only after the OTP is verified. Apply migrations with the command above
-before enabling this flow, and complete Google OAuth authorization as a Super
-Admin so Gmail sending is available.
+The **Add New User** form validates a Gmail address before submission. The
+backend accepts `@gmail.com` only, requires a 6–30 character local part made
+from letters, numbers, and non-consecutive periods, and rejects common
+placeholder-style names with `400 No Gmail account found you provided.`.
+It rejects duplicate CEMS emails and usernames, hashes the temporary password,
+and creates the account before starting email verification. The account is
+marked to change its temporary password after the first sign-in.
 
-OTP challenges are stored in `PendingUserRegistration`; the temporary password
-is BCrypt-hashed and the OTP is protected with ASP.NET Core Data Protection.
-Challenges expire after 5 minutes, allow 5 incorrect attempts, enforce a
-60-second resend cooldown, and allow at most 5 OTP sends during the 30-minute
-registration lifetime. API rate limits also apply per client IP. A successful
-verification removes the pending row and saves the user, activity record, and
-email-verified timestamp in one database transaction. Cancelling removes the
-pending row; abandoned rows are cleaned up when a new registration is started.
+Mailbox existence is approximated by those format and placeholder checks;
+Google does not provide an API for looking up arbitrary Gmail addresses.
+Therefore an unowned but plausible-looking address may pass the initial
+checks. After account creation, the form calls
+`POST /api/users/email-verifications` and shows the OTP step. The code expires
+after 5 minutes, allows 5 incorrect attempts, enforces a 60-second resend
+cooldown, and permits at most 5 sends during the 30-minute challenge lifetime.
+If email delivery fails, the account remains created and the form reports the
+failure instead of asking the administrator to create the account again.
 
-Keep the Data Protection key ring persistent and private. If its keys are lost
-or rotated before a challenge is completed, the pending registration must be
-cancelled and started again. Email changes made later clear the account's
-`EmailVerifiedAt` timestamp.
+Email delivery requires the connected Google account. Apply migrations before
+using email verification with `dotnet run --project cems-api -- database-update`.
+Keep the Data Protection key ring persistent and private; changing a user's
+email clears its `EmailVerifiedAt` timestamp.
 
 ## Authorization and endpoints
 
-1. Sign in to CEMS as a Super Admin and use the resulting JWT to call
-   `GET /api/google/authorization-url`.
-2. Open the returned `authorizationUrl` in a browser and approve access. Google
-   returns to `GOOGLE_REDIRECT_URI`; the callback validates and consumes a
-   protected, one-time, ten-minute OAuth state before exchanging the code.
+1. Sign in to CEMS as a Super Admin, open **Departments → Settings**, then use
+   **Connect Google** in the Google integration section. This calls
+   `GET /api/google/authorization-url` with the signed-in Super Admin token.
+2. Approve access in the Google sign-in window. Google returns to
+   `GOOGLE_REDIRECT_URI`; the callback validates and consumes a protected,
+   one-time, ten-minute OAuth state before exchanging the code.
 3. Use `GET /api/google/status` to confirm the connection.
 4. Send email with `POST /api/notifications/email`.
 5. Create, fetch, patch, or delete events under `/api/scheduler/events`.

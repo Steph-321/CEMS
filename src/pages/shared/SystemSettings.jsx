@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../api/client.js'
 import { loadSettings } from './systemSettings.js'
 import { formatDateTime } from './users/userHelpers.js'
@@ -17,6 +17,29 @@ function SystemSettings({ Layout, setPath }) {
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [googleConnected, setGoogleConnected] = useState(null)
+  const [googleStatusLoading, setGoogleStatusLoading] = useState(true)
+  const [googleRefreshing, setGoogleRefreshing] = useState(false)
+  const [googleConnecting, setGoogleConnecting] = useState(false)
+  const [googleError, setGoogleError] = useState('')
+
+  const getGoogleConnectionStatus = useCallback(async () => {
+    const status = await apiFetch('/google/status')
+    return Boolean(status?.connected)
+  }, [])
+
+  const handleRefreshGoogleStatus = async () => {
+    setGoogleRefreshing(true)
+    try {
+      setGoogleConnected(await getGoogleConnectionStatus())
+      setGoogleError('')
+    } catch (statusError) {
+      setGoogleConnected(null)
+      setGoogleError(statusError.message)
+    } finally {
+      setGoogleRefreshing(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -29,6 +52,60 @@ function SystemSettings({ Layout, setPath }) {
       .catch((loadError) => { if (!cancelled) setError(loadError.message) })
     return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    const checkGoogleStatus = async () => {
+      try {
+        const connected = await getGoogleConnectionStatus()
+        if (active) {
+          setGoogleConnected(connected)
+          setGoogleError('')
+        }
+      } catch (statusError) {
+        if (active) {
+          setGoogleConnected(null)
+          setGoogleError(statusError.message)
+        }
+      } finally {
+        if (active) setGoogleStatusLoading(false)
+      }
+    }
+
+    void checkGoogleStatus()
+    window.addEventListener('focus', checkGoogleStatus)
+    return () => {
+      active = false
+      window.removeEventListener('focus', checkGoogleStatus)
+    }
+  }, [getGoogleConnectionStatus])
+
+  const connectGoogle = async () => {
+    setGoogleError('')
+    const authWindow = window.open('about:blank', '_blank', 'popup,width=600,height=720')
+    if (!authWindow) {
+      setGoogleError('Your browser blocked the Google sign-in window. Allow pop-ups for CEMS and try again.')
+      return
+    }
+    authWindow.opener = null
+    setGoogleConnecting(true)
+    try {
+      const response = await apiFetch('/google/authorization-url')
+      if (typeof response?.authorizationUrl !== 'string') {
+        throw new Error('The API did not return a Google authorization URL.')
+      }
+      const authorizationUrl = new URL(response.authorizationUrl)
+      if (authorizationUrl.protocol !== 'https:' || authorizationUrl.hostname !== 'accounts.google.com') {
+        throw new Error('The API returned an invalid Google authorization URL.')
+      }
+      authWindow.location.assign(authorizationUrl.href)
+    } catch (connectError) {
+      authWindow.close()
+      setGoogleError(connectError.message)
+    } finally {
+      setGoogleConnecting(false)
+    }
+  }
 
   const save = async (event) => {
     event.preventDefault()
@@ -66,6 +143,32 @@ function SystemSettings({ Layout, setPath }) {
             <div className="form-actions"><button className="primary-action" disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button></div>
           </form>
         )}
+      </section>
+      <section className="admin-panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Google integration</h2>
+            <p>Connect the system account used for email verification and calendar events.</p>
+          </div>
+          <span className={`status-badge ${googleConnected ? 'available' : 'maintenance'}`} role="status">
+            {googleStatusLoading && googleConnected === null
+              ? 'Checking'
+              : googleConnected
+                ? 'Connected'
+                : googleConnected === false
+                  ? 'Not connected'
+                  : 'Status unavailable'}
+          </span>
+        </div>
+        {googleError && <p className="save-error" role="alert">{googleError}</p>}
+        <div className="form-actions">
+          <button type="button" className="primary-action" onClick={connectGoogle} disabled={googleConnecting}>
+            {googleConnecting ? 'Opening Google…' : googleConnected ? 'Reconnect Google' : 'Connect Google'}
+          </button>
+          <button type="button" className="secondary-action" onClick={handleRefreshGoogleStatus} disabled={googleStatusLoading || googleRefreshing}>
+            {googleStatusLoading || googleRefreshing ? 'Checking…' : 'Refresh status'}
+          </button>
+        </div>
       </section>
     </Layout>
   )

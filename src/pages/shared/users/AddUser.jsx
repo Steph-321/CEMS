@@ -3,8 +3,10 @@ import { apiFetch } from '../../../api/client.js'
 import { generateTemporaryPassword } from './temporaryPassword.js'
 import { readSignedInUser, roleLabel } from './userHelpers.js'
 
+const GMAIL_ADDRESS_ERROR = 'No Gmail account found you provided.'
+
 /**
- * Creates an account in the database.
+ * Creates an account before prompting for email verification.
  * SuperAdmin: Administrator or Staff in any active department.
  * Administrator: Staff only, always in their own department.
  */
@@ -16,15 +18,26 @@ function AddUser({ Layout, setPath, basePath }) {
   const [form, setForm] = useState({ fullName: '', email: '', username: '', role: 'Staff', departmentId: '' })
   const [password, setPassword] = useState(() => generateTemporaryPassword())
   const [saving, setSaving] = useState(false)
+  const [sendingVerification, setSendingVerification] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [resending, setResending] = useState(false)
   const [error, setError] = useState('')
+  const [verificationError, setVerificationError] = useState('')
   const [created, setCreated] = useState(null)
+  const [verifiedEmail, setVerifiedEmail] = useState('')
   const [verification, setVerification] = useState(null)
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', ''])
   const [resendSeconds, setResendSeconds] = useState(0)
   const [verificationInvalid, setVerificationInvalid] = useState(false)
   const otpInputs = useRef([])
+
+  useEffect(() => {
+    let cancelled = false
+    apiFetch('/department')
+      .then((list) => { if (!cancelled) setDepartments(list.filter((item) => item.isActive && !item.isArchived)) })
+      .catch((loadError) => { if (!cancelled) setError(loadError.message) })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     if (!verification) return undefined
@@ -42,54 +55,41 @@ function AddUser({ Layout, setPath, basePath }) {
     if (verification && !verificationInvalid) otpInputs.current[0]?.focus()
   }, [verification, verificationInvalid])
 
-  useEffect(() => {
-    let cancelled = false
-    apiFetch('/department')
-      .then((list) => { if (!cancelled) setDepartments(list.filter((item) => item.isActive && !item.isArchived)) })
-      .catch((loadError) => { if (!cancelled) setError(loadError.message) })
-    return () => { cancelled = true }
-  }, [])
-
   const navigate = (path) => {
     window.history.pushState({}, '', path)
     setPath(path)
   }
 
-  const cancelVerification = async () => {
-    if (!verification?.verificationId) return
-    try {
-      await apiFetch(`/users/${verification.verificationId}`, { method: 'DELETE' })
-    } catch (cancelError) {
-      if (cancelError.status !== 404) throw cancelError
-    }
-    setVerification(null)
-    setOtpDigits(['', '', '', '', '', ''])
-    setVerificationInvalid(false)
+  const set = (field) => (event) => {
+    const { value } = event.target
+    setForm((current) => ({ ...current, [field]: value }))
   }
-
-  const leaveRegistration = async () => {
-    setError('')
-    try {
-      await cancelVerification()
-      navigate(`${basePath}/users`)
-    } catch (cancelError) {
-      setError(cancelError.message)
-    }
-  }
-
-  const set = (field) => (event) => setForm({ ...form, [field]: event.target.value })
   const ownDepartment = departments.find((item) => item.code === me?.department)
+
+  const startEmailVerification = async (email) => {
+    const challenge = await apiFetch('/users/email-verifications', {
+      method: 'POST',
+      body: { email },
+    })
+    setVerification(challenge)
+    setVerificationInvalid(false)
+    setOtpDigits(['', '', '', '', '', ''])
+    setError('')
+    setVerificationError('')
+  }
 
   const submit = async (event) => {
     event.preventDefault()
-    if (!form.fullName.trim() || !form.email.trim() || !form.username.trim() || !password) {
-      setError('Complete all required fields before continuing.')
+    if (!isValidGmailAddress(form.email)) {
+      setError(GMAIL_ADDRESS_ERROR)
       return
     }
+
     setSaving(true)
     setError('')
+    setVerificationError('')
     try {
-      const challenge = await apiFetch('/users', {
+      const user = await apiFetch('/users', {
         method: 'POST',
         body: {
           fullName: form.fullName.trim(),
@@ -100,13 +100,32 @@ function AddUser({ Layout, setPath, basePath }) {
           temporaryPassword: password,
         },
       })
-      setVerification(challenge)
-      setVerificationInvalid(false)
-      setOtpDigits(['', '', '', '', '', ''])
+      setCreated({ ...user, temporaryPassword: password })
+      setSendingVerification(true)
+      try {
+        await startEmailVerification(user.email)
+      } catch (verificationStartError) {
+        setVerificationError(`The account was created, but the verification email could not be sent. ${verificationStartError.message}`)
+      } finally {
+        setSendingVerification(false)
+      }
     } catch (saveError) {
       setError(saveError.message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const retryVerification = async () => {
+    if (!created) return
+    setSendingVerification(true)
+    setVerificationError('')
+    try {
+      await startEmailVerification(created.email)
+    } catch (verificationStartError) {
+      setVerificationError(`The account was created, but the verification email could not be sent. ${verificationStartError.message}`)
+    } finally {
+      setSendingVerification(false)
     }
   }
 
@@ -121,11 +140,11 @@ function AddUser({ Layout, setPath, basePath }) {
     setVerifying(true)
     setError('')
     try {
-      const user = await apiFetch(`/users/${verification.verificationId}/verify`, {
+      const result = await apiFetch(`/users/${verification.verificationId}/verify`, {
         method: 'POST',
         body: { code },
       })
-      setCreated({ ...user, temporaryPassword: password })
+      setVerifiedEmail(result.email || verification.email)
       setVerification(null)
       setOtpDigits(['', '', '', '', '', ''])
     } catch (verifyError) {
@@ -134,10 +153,7 @@ function AddUser({ Layout, setPath, basePath }) {
         setOtpDigits(['', '', '', '', '', ''])
         otpInputs.current[0]?.focus()
       }
-      if (verifyError.status === 429 && verifyError.message.startsWith('Too many incorrect codes')) {
-        setVerificationInvalid(true)
-      }
-      if (verifyError.status === 410 && verifyError.message.startsWith('This registration has expired')) {
+      if (verifyError.status === 429 || verifyError.status === 410) {
         setVerificationInvalid(true)
       }
     } finally {
@@ -161,8 +177,7 @@ function AddUser({ Layout, setPath, basePath }) {
           resendAvailableAt: new Date(Date.now() + resendError.retryAfterSeconds * 1000).toISOString(),
         }))
       }
-      if (resendError.status === 410 ||
-        (resendError.status === 429 && resendError.message.startsWith('Too many verification emails'))) {
+      if (resendError.status === 410 || resendError.status === 429) {
         setVerificationInvalid(true)
       }
     } finally {
@@ -209,61 +224,43 @@ function AddUser({ Layout, setPath, basePath }) {
     otpInputs.current[Math.min(digits.length, 6) - 1]?.focus()
   }
 
-  const editRegistration = async () => {
-    setError('')
-    try {
-      await cancelVerification()
-    } catch (cancelError) {
-      setError(cancelError.message)
-    }
-  }
-
   const startAnother = () => {
     setForm({ fullName: '', email: '', username: '', role: form.role, departmentId: form.departmentId })
     setPassword(generateTemporaryPassword(password))
     setCreated(null)
+    setVerifiedEmail('')
+    setVerification(null)
+    setOtpDigits(['', '', '', '', '', ''])
+    setVerificationInvalid(false)
     setError('')
+    setVerificationError('')
   }
+
+  const busy = saving || sendingVerification || verifying || resending
 
   return (
     <Layout
       setPath={setPath}
       active="users"
-      title={verification ? 'Verify Email Address' : isSuperAdmin ? 'Add New User' : 'Add New Technician'}
+      title={verification ? 'Verify Email Address' : verifiedEmail ? 'User Created' : isSuperAdmin ? 'Add New User' : 'Add New Technician'}
       subtitle={verification
-        ? 'Confirm the email address before creating this account'
+        ? 'The account has been created. Confirm its Gmail address to finish setup.'
         : isSuperAdmin ? 'Create an Administrator or Technician account' : 'Create a Technician account for your department'}
-      onBack={saving || verifying || resending ? undefined : verification ? editRegistration : leaveRegistration}
+      onBack={busy ? undefined : () => navigate(`${basePath}/users`)}
     >
       <section className="admin-panel">
-
-        {created ? (
-          <>
-            <div className="info-callout success-callout" role="status">
-              <strong>{created.fullName}</strong> ({roleLabel(created.role)}, {created.departmentCode}) was created with a verified email address.
-              Give them these sign-in details privately. The password is shown only once.
-            </div>
-            <div className="detail-pairs">
-              <div><span>Username</span><strong>{created.username}</strong></div>
-              <div><span>Temporary password</span><strong className="temporary-password">{created.temporaryPassword}</strong></div>
-            </div>
-            <div className="action-row">
-              <button className="primary-action" onClick={startAnother}>Add another</button>
-              <button className="secondary-action" onClick={() => navigate(`${basePath}/users`)}>Back to User Management</button>
-            </div>
-          </>
-        ) : verification ? (
+        {verification ? (
           <div className="user-otp-view">
             <div className="user-otp-heading">
-              <h2>{verificationInvalid ? 'Verification needs a restart' : 'Check your email'}</h2>
+              <h2>{verificationInvalid ? 'Request a new code' : 'Check your email'}</h2>
               <p>
                 {verificationInvalid
-                  ? 'This verification can no longer be used. Return to the form to start a new registration.'
+                  ? 'Your account is already created. This code can no longer be used; request a new one to finish email verification.'
                   : <>We sent a 6-digit code to <strong>{maskEmail(verification.email)}</strong>. It expires 5 minutes after it was sent.</>}
               </p>
             </div>
             {error && <p className="save-error" role="alert">{error}</p>}
-            {!verificationInvalid && (
+            {!verificationInvalid ? (
               <>
                 <form className="admin-form" onSubmit={verifyOtp}>
                   <fieldset className="user-otp-fieldset">
@@ -292,30 +289,57 @@ function AddUser({ Layout, setPath, basePath }) {
                     className="primary-action user-otp-verify"
                     disabled={verifying || otpDigits.some((digit) => !digit)}
                   >
-                    {verifying ? 'Verifying…' : 'Verify OTP'}
+                    {verifying ? 'Verifying…' : 'Verify email'}
                   </button>
                 </form>
-                <p className="form-note user-otp-note">For your security, the code can be used once. After five incorrect attempts, you’ll need to restart.</p>
+                <p className="form-note user-otp-note">The code can be used once. After five incorrect attempts, request a new code.</p>
                 <div className="user-otp-actions">
                   <button type="button" className="secondary-action" onClick={resendOtp} disabled={resending || resendSeconds > 0}>
                     {resending
                       ? 'Sending…'
                       : resendSeconds > 0
-                        ? `Resend OTP in ${String(Math.floor(resendSeconds / 60)).padStart(2, '0')}:${String(resendSeconds % 60).padStart(2, '0')}`
-                        : 'Resend OTP'}
+                        ? `Resend code in ${String(Math.floor(resendSeconds / 60)).padStart(2, '0')}:${String(resendSeconds % 60).padStart(2, '0')}`
+                        : 'Resend code'}
                   </button>
-                  <button type="button" className="secondary-action" onClick={editRegistration} disabled={verifying || resending}>Edit details</button>
-                      <button type="button" className="secondary-action" onClick={leaveRegistration} disabled={verifying || resending}>Cancel registration</button>
+                  <button type="button" className="secondary-action" onClick={() => navigate(`${basePath}/users`)} disabled={verifying || resending}>Back to User Management</button>
                 </div>
               </>
-            )}
-            {verificationInvalid && (
+            ) : (
               <div className="user-otp-actions">
-                <button type="button" className="primary-action" onClick={editRegistration}>Return to form</button>
-                <button type="button" className="secondary-action" onClick={leaveRegistration}>Cancel registration</button>
+                <button type="button" className="primary-action" onClick={retryVerification} disabled={sendingVerification}>
+                  {sendingVerification ? 'Sending…' : 'Request a new code'}
+                </button>
+                <button type="button" className="secondary-action" onClick={() => navigate(`${basePath}/users`)} disabled={sendingVerification}>Back to User Management</button>
               </div>
             )}
           </div>
+        ) : created ? (
+          <>
+            <div className="info-callout success-callout" role="status">
+              <strong>{created.fullName}</strong> ({roleLabel(created.role)}, {created.departmentCode}) was created.
+              {verifiedEmail
+                ? <> The email address <strong>{verifiedEmail}</strong> is verified.</>
+                : ' Verify the Gmail address before handing over the account.'}
+            </div>
+            {sendingVerification && <p className="form-note" role="status">Sending the verification email…</p>}
+            {verificationError && (
+              <>
+                <p className="save-error" role="alert">{verificationError}</p>
+                <button type="button" className="secondary-action" onClick={retryVerification} disabled={sendingVerification}>
+                  {sendingVerification ? 'Sending…' : 'Retry verification email'}
+                </button>
+              </>
+            )}
+            <div className="detail-pairs">
+              <div><span>Username</span><strong>{created.username}</strong></div>
+              <div><span>Temporary password</span><strong className="temporary-password">{created.temporaryPassword}</strong></div>
+            </div>
+            <p className="form-note">Give the temporary password to the user privately. They must change it after signing in.</p>
+            <div className="action-row">
+              <button className="primary-action" onClick={startAnother} disabled={busy}>Add another</button>
+              <button className="secondary-action" onClick={() => navigate(`${basePath}/users`)} disabled={busy}>Back to User Management</button>
+            </div>
+          </>
         ) : (
           <>
             {error && <p className="save-error" role="alert">{error}</p>}
@@ -323,12 +347,30 @@ function AddUser({ Layout, setPath, basePath }) {
               <div className="admin-form-grid">
                 <div className="subpanel">
                   <h3>User Information</h3>
-                  <label>Full Name *<input value={form.fullName} onChange={set('fullName')} maxLength={120} placeholder="Enter full name" required disabled={saving} /></label>
-                  <label>Email Address *<input type="email" value={form.email} onChange={set('email')} maxLength={150} placeholder="name@ctu.edu.ph" required disabled={saving} /></label>
+                  <label>Full Name *<input value={form.fullName} onChange={set('fullName')} maxLength={120} placeholder="Enter full name" required /></label>
+                  <label>Email Address *
+                    <input
+                      type="email"
+                      value={form.email}
+                      onChange={(event) => {
+                        setForm((current) => ({ ...current, email: event.target.value }))
+                        setError('')
+                      }}
+                      onInvalid={(event) => {
+                        event.preventDefault()
+                        setError(GMAIL_ADDRESS_ERROR)
+                      }}
+                      maxLength={150}
+                      placeholder="name@gmail.com"
+                      autoComplete="email"
+                      required
+                    />
+                  </label>
+                  <p className="form-note">Use a Gmail username with 6–30 letters, numbers, or single periods. Obvious placeholder names are rejected; real mailbox availability cannot be checked here.</p>
                   {isSuperAdmin ? (
                     <>
-                      <label>Role *<select value={form.role} onChange={set('role')} required disabled={saving}><option value="Staff">Technician</option><option>Administrator</option></select></label>
-                      <label>Department *<select value={form.departmentId} onChange={set('departmentId')} required disabled={saving}>
+                      <label>Role *<select value={form.role} onChange={set('role')} required><option value="Staff">Technician</option><option>Administrator</option></select></label>
+                      <label>Department *<select value={form.departmentId} onChange={set('departmentId')} required>
                         <option value="">Select department</option>
                         {departments.map((item) => <option key={item.departmentId} value={item.departmentId}>{item.code} — {item.name}</option>)}
                       </select></label>
@@ -339,9 +381,9 @@ function AddUser({ Layout, setPath, basePath }) {
                 </div>
                 <div className="subpanel">
                   <h3>Account Setting</h3>
-                  <label>Username *<input value={form.username} onChange={set('username')} maxLength={59} placeholder="e.g. jdelacruz" autoComplete="off" required disabled={saving} /></label>
-                  <label>Temporary Password *<input value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required disabled={saving} /></label>
-                  <button type="button" className="secondary-action" onClick={() => setPassword(generateTemporaryPassword(password))} disabled={saving}>Generate New Password</button>
+                  <label>Username *<input value={form.username} onChange={set('username')} maxLength={59} placeholder="e.g. jdelacruz" autoComplete="off" required /></label>
+                  <label>Temporary Password *<input value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required /></label>
+                  <button type="button" className="secondary-action" onClick={() => setPassword(generateTemporaryPassword(password))}>Generate New Password</button>
                   <p className="form-note">At least 8 characters with a letter and a number. The user should change it after the first sign-in.</p>
                 </div>
               </div>
@@ -351,8 +393,8 @@ function AddUser({ Layout, setPath, basePath }) {
                   : 'Technicians you create appear in your user list with the rest of your department.'}
               </p>
               <div className="form-actions">
-                <button type="button" className="secondary-action" onClick={leaveRegistration} disabled={saving}>Cancel</button>
-                <button type="submit" className="primary-action" disabled={saving}>{saving ? 'Sending code…' : 'Save & Create User'}</button>
+                <button type="button" className="secondary-action" onClick={() => navigate(`${basePath}/users`)} disabled={saving}>Cancel</button>
+                <button type="submit" className="primary-action" disabled={saving}>{saving ? 'Creating…' : 'Save & Create User'}</button>
               </div>
             </form>
           </>
@@ -363,6 +405,21 @@ function AddUser({ Layout, setPath, basePath }) {
 }
 
 export default AddUser
+
+function isValidGmailAddress(value) {
+  const email = value.trim()
+  const separator = email.lastIndexOf('@')
+  if (separator <= 0 ||
+    separator !== email.indexOf('@') ||
+    email.slice(separator + 1).toLowerCase() !== 'gmail.com') return false
+
+  const localPart = email.slice(0, separator)
+  if (localPart.length < 6 || localPart.length > 30 ||
+    !/^[a-z0-9]+(?:\.[a-z0-9]+)*$/i.test(localPart)) return false
+
+  const normalizedLocalPart = localPart.replace(/\./g, '')
+  return !/^(?:test|fake|invalid|example|nonexistent|doesnotexist|notreal|unknown|dummy|sample|noaccount|noemail|nobody|none)(?:user|account|email|address|name|gmail)?[0-9]*$/i.test(normalizedLocalPart)
+}
 
 function maskEmail(email) {
   const [localPart, domain] = email.split('@')

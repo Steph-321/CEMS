@@ -10,5 +10,12 @@
         "reason": "Claude: printLabels.js renders printed QR asset labels in a print window; a universally installed system font keeps labels legible on any printer, so Arial is intentional there"
       }
     ]
+  },
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
   }
 }
