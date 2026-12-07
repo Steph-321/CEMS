@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ProfileAvatar, ProfilePhotoPicker } from '../shared/Photo.jsx'
 import seal from '../../assets/campus-seal.png'
 import { getCurrentUser, clearCurrentUser, updateMyProfile } from '../auth/localAuth.js'
 import ChangePasswordForm from '../shared/ChangePasswordForm.jsx'
@@ -19,15 +20,21 @@ const navigation = [
   ['equipment', 'Equipment Inventory', 'inventory', '/superadmin/equipment'],
   ['maintenance', 'Maintenance', 'maintenance', '/superadmin/maintenance'],
   ['schedule', 'Equipment Calendar', 'calendar', '/superadmin/schedule'],
-  ['inspections', 'Inspections', 'inspections', '/superadmin/inspections'],
   ['reports', 'Reports & Analytics', 'reports', '/superadmin/reports'],
-  ['retirement', 'Retirement', 'retirement', '/superadmin/retirement'],
   ['departments', 'Departments', 'departments', '/superadmin/departments'],
-  ['categories', 'Equipment Categories', 'categories', '/superadmin/categories'],
   ['users', 'User Management', 'users', '/superadmin/users'],
   ['activity', 'Activity Log', 'activity', '/superadmin/activity'],
-  ['settings', 'Settings', 'settings', '/superadmin/settings'],
 ]
+
+// Pages grouped under one menu item, shown as tabs at the top of each page in the group.
+const subPages = {
+  maintenance: [['maintenance', 'Requests', '/superadmin/maintenance'], ['inspections', 'Inspections', '/superadmin/inspections']],
+  reports: [['reports', 'Reports & Analytics', '/superadmin/reports'], ['retirement', 'Retirement', '/superadmin/retirement']],
+  equipment: [['equipment', 'Equipment Inventory', '/superadmin/equipment'], ['categories', 'Equipment Categories', '/superadmin/categories']],
+  // Settings holds campus-wide rules (repair threshold, overdue days, quarterly inspections) only the SuperAdmin owns.
+  departments: [['departments', 'Departments', '/superadmin/departments'], ['settings', 'Settings', '/superadmin/settings']],
+}
+const menuItemFor = (page) => Object.keys(subPages).find((group) => subPages[group].some(([id]) => id === page)) || page
 
 const iconPaths = {
   dashboard: <><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></>,
@@ -113,7 +120,7 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
 
         <nav className="admin-navigation" aria-label="SuperAdmin pages">
           {navigation.map(([id, label, icon, path]) => (
-            <button key={id} className={active === id ? 'active' : ''} aria-label={label} title={label} onClick={() => navigate(path)}>
+            <button key={id} className={menuItemFor(active) === id ? 'active' : ''} aria-label={label} title={label} onClick={() => navigate(path)}>
               <span className="nav-icon"><SidebarIcon name={icon} /></span>
               <span>{label}</span>
             </button>
@@ -148,7 +155,7 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
             <NotificationBell navigate={navigate} basePath="/superadmin" />
             <div className="admin-profile">
               <button className="admin-profile-trigger" onClick={() => { setProfileOpen((open) => !open); setProfileSaved(false) }} aria-label={`Open ${profile.name} profile`} aria-expanded={profileOpen}>
-                <span className="admin-profile-avatar">{initials}</span>
+                <ProfileAvatar className="admin-profile-avatar" initials={initials} />
                 <span className="admin-profile-copy"><strong>{profile.name}</strong><small>{profile.role === 'Staff' ? 'Technician' : profile.role}</small></span>
               </button>
             </div>
@@ -160,7 +167,8 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
             <section className="profile-view">
               <div className="profile-layout">
                 <section className="admin-panel profile-summary">
-                  <div className="profile-large-avatar">{initials}</div>
+                  <ProfileAvatar className="profile-large-avatar" initials={initials} />
+                  <ProfilePhotoPicker />
                   <h2>{profile.name}</h2>
                   <p>{profile.email}</p>
                   <span className="role-pill">{profile.role}</span>
@@ -187,7 +195,22 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
                 </section>
               </div>
             </section>
-          ) : <div className="superadmin-page-transition">{actions && <div className="page-actions">{actions}</div>}{children}</div>}
+          ) : <div className="superadmin-page-transition">
+            {/* Section tabs on the left, the page's main buttons on the right of the same row. */}
+            {(subPages[menuItemFor(active)] || actions) && (
+              <div className="page-section-bar">
+                {subPages[menuItemFor(active)] && (
+                  <nav className="status-tabs page-section-tabs" aria-label={`${title} sections`}>
+                    {subPages[menuItemFor(active)].map(([id, label, path]) => (
+                      <button key={id} type="button" className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(path)}>{label}</button>
+                    ))}
+                  </nav>
+                )}
+                {actions && <div className="page-actions">{actions}</div>}
+              </div>
+            )}
+            {children}
+          </div>}
         </div>
       </main>
       {confirmLogout && <LogoutConfirm onCancel={() => setConfirmLogout(false)} onConfirm={logout} />}

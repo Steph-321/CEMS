@@ -21,5 +21,6 @@ namespace cems_api.DTOs
         public int?   DepartmentId { get; set; }
         public string? DepartmentCode { get; set; }
         public bool   MustChangePassword { get; set; }
+        public string? ProfilePhoto { get; set; }
     }
 }

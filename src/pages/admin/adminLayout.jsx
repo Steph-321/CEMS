@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ProfileAvatar, ProfilePhotoPicker } from '../shared/Photo.jsx'
 import ChangePasswordForm from '../shared/ChangePasswordForm.jsx'
 import LogoutConfirm from '../shared/LogoutConfirm.jsx'
 import NotificationBell from '../shared/NotificationBell.jsx'
@@ -19,12 +20,17 @@ const navigation = [
   ['equipment', 'Equipment Inventory', 'inventory', '/admin/equipment'],
   ['maintenance', 'Maintenance', 'maintenance', '/admin/maintenance'],
   ['schedule', 'Equipment Calendar', 'calendar', '/admin/schedule'],
-  ['inspections', 'Inspections', 'inspections', '/admin/inspections'],
   ['reports', 'Reports & Analytics', 'reports', '/admin/reports'],
-  ['retirement', 'Retirement', 'retirement', '/admin/retirement'],
   ['users', 'User Management', 'users', '/admin/users'],
   ['activity', 'Activity Log', 'activity', '/admin/activity'],
 ]
+
+// Pages grouped under one menu item, shown as tabs at the top of each page in the group (same as the SuperAdmin menu).
+const subPages = {
+  maintenance: [['maintenance', 'Requests', '/admin/maintenance'], ['inspections', 'Inspections', '/admin/inspections']],
+  reports: [['reports', 'Reports & Analytics', '/admin/reports'], ['retirement', 'Retirement', '/admin/retirement']],
+}
+const menuItemFor = (page) => Object.keys(subPages).find((group) => subPages[group].some(([id]) => id === page)) || page
 
 const iconPaths = {
   dashboard: <><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></>,
@@ -118,7 +124,7 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
 
         <nav className="admin-navigation" aria-label="Admin pages">
           {navigation.map(([id, label, icon, path]) => (
-            <button key={id} className={active === id ? 'active' : ''} aria-label={label} title={label} onClick={() => navigate(path)}>
+            <button key={id} className={menuItemFor(active) === id ? 'active' : ''} aria-label={label} title={label} onClick={() => navigate(path)}>
               <span className="nav-icon"><SidebarIcon name={icon} /></span>
               <span>{label}</span>
             </button>
@@ -153,7 +159,7 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
             <NotificationBell navigate={navigate} basePath="/admin" />
             <div className="admin-profile">
               <button className="admin-profile-trigger" onClick={() => { setProfileOpen((open) => !open); setProfileSaved(false) }} aria-label={`Open ${profile.name} profile`} aria-expanded={profileOpen}>
-                <span className="admin-profile-avatar">{initials}</span>
+                <ProfileAvatar className="admin-profile-avatar" initials={initials} />
                 <span className="admin-profile-copy"><strong>{profile.name}</strong><small>{profile.role === 'Staff' ? 'Technician' : profile.role}</small></span>
               </button>
             </div>
@@ -165,7 +171,8 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
             <section className="profile-view">
               <div className="profile-layout">
                 <section className="admin-panel profile-summary">
-                  <div className="profile-large-avatar">{initials}</div>
+                  <ProfileAvatar className="profile-large-avatar" initials={initials} />
+                  <ProfilePhotoPicker />
                   <h2>{profile.name}</h2>
                   <p>{profile.email}</p>
                   <span className="role-pill">{profile.role}</span>
@@ -192,7 +199,22 @@ function AdminLayout({ setPath, active, title, subtitle, actions, onBack, childr
                 </section>
               </div>
             </section>
-          ) : <>{actions && <div className="page-actions">{actions}</div>}{children}</>}
+          ) : <>
+            {/* Section tabs on the left, the page's main buttons on the right of the same row. */}
+            {(subPages[menuItemFor(active)] || actions) && (
+              <div className="page-section-bar">
+                {subPages[menuItemFor(active)] && (
+                  <nav className="status-tabs page-section-tabs" aria-label={`${title} sections`}>
+                    {subPages[menuItemFor(active)].map(([id, label, path]) => (
+                      <button key={id} type="button" className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(path)}>{label}</button>
+                    ))}
+                  </nav>
+                )}
+                {actions && <div className="page-actions">{actions}</div>}
+              </div>
+            )}
+            {children}
+          </>}
         </div>
       </main>
       {confirmLogout && <LogoutConfirm onCancel={() => setConfirmLogout(false)} onConfirm={logout} />}

@@ -99,6 +99,7 @@ namespace cems_api.Data
                 e.Property(u => u.FullName).IsRequired().HasMaxLength(120);
                 e.Property(u => u.Username).IsRequired().HasMaxLength(60);
                 e.Property(u => u.Email).IsRequired().HasMaxLength(150);
+                e.Property(u => u.ProfilePhoto).HasMaxLength(64);
                 e.Property(u => u.PasswordHash).IsRequired().HasMaxLength(255);
                 e.Property(u => u.AccountStatus).IsRequired().HasMaxLength(20).HasDefaultValue("Active");
                 e.Property(u => u.MustChangePassword).IsRequired().HasDefaultValue(false);

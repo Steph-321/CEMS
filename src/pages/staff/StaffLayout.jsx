@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { ProfileAvatar } from '../shared/Photo.jsx'
 import seal from '../../assets/campus-seal.png'
 import {
   loadScheduleList,
@@ -140,7 +141,7 @@ function StaffLayout({ setPath, activePath, children }) {
               <StaffIcon name="bell" />
               {bellCount > 0 && <span className="staff-notification-badge">{bellCount > 99 ? '99+' : bellCount}</span>}
             </button>
-            <button type="button" className={`staff-header-avatar${activePath === 'profile' ? ' active' : ''}`} aria-label="My profile" aria-current={activePath === 'profile' ? 'page' : undefined} onClick={() => navigate('/staff/profile')}>{initials}</button>
+            <button type="button" className={`staff-header-avatar${activePath === 'profile' ? ' active' : ''}`} aria-label="My profile" aria-current={activePath === 'profile' ? 'page' : undefined} onClick={() => navigate('/staff/profile')}><ProfileAvatar className="staff-header-avatar-inner" initials={initials} /></button>
           </div>
         </header>
 

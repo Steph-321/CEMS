@@ -63,6 +63,7 @@ namespace cems_api.Controllers
                 DepartmentId = user.DepartmentId,
                 DepartmentCode = user.Department?.Code,
                 MustChangePassword = user.MustChangePassword,
+                ProfilePhoto = user.ProfilePhoto,
             });
         }
 
@@ -86,6 +87,7 @@ namespace cems_api.Controllers
                     u.DepartmentId,
                     DepartmentCode = u.Department == null ? null : u.Department.Code,
                     u.MustChangePassword,
+                    u.ProfilePhoto,
                 })
                 .FirstAsync();
             return Ok(me);
@@ -110,6 +112,24 @@ namespace cems_api.Controllers
             LogActivity(user.UserId, "Profile Updated", $"{user.Username} updated their name or email.", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
             return Ok(new { user.FullName, user.Email });
+        }
+
+        // ── PUT /api/auth/profile-photo ──────────────────────
+        /// <summary>Sets (or removes, with null) the signed-in user's own profile picture. Upload it first with POST /api/files.</summary>
+        [HttpPut("profile-photo")]
+        [Authorize]
+        public async Task<IActionResult> UpdateProfilePhoto([FromBody] UpdateProfilePhotoRequest req)
+        {
+            var caller = await GetCallerAsync();
+            if (caller is null) return Unauthorized();
+            var (photo, error) = CheckUpload(req.Photo);
+            if (error is not null) return BadRequest(new { message = error });
+
+            var user = await Db.Users.FirstAsync(u => u.UserId == caller.UserId);
+            user.ProfilePhoto = photo;
+            LogActivity(user.UserId, "Profile Updated", $"{user.Username} {(photo is null ? "removed" : "changed")} their profile picture.", departmentId: user.DepartmentId);
+            await Db.SaveChangesAsync();
+            return Ok(new { profilePhoto = user.ProfilePhoto });
         }
 
         // ── POST /api/auth/change-password ───────────────────
