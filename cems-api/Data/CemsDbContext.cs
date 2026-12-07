@@ -8,48 +8,26 @@ namespace cems_api.Data
         public CemsDbContext(DbContextOptions<CemsDbContext> options) : base(options) { }
 
         // ── DbSets ───────────────────────────────────────────────
-<<<<<<< HEAD
         public DbSet<Department>                   Departments                   { get; set; }
         public DbSet<Role>                         Roles                         { get; set; }
         public DbSet<Users>                        Users                         { get; set; }
-        public DbSet<CampusLocation>               CampusLocations               { get; set; }
         public DbSet<EquipmentCategory>            EquipmentCategories           { get; set; }
         public DbSet<Equipment>                    Equipment                     { get; set; }
-        public DbSet<EquipmentTransfer>            EquipmentTransfers            { get; set; }
         public DbSet<EquipmentStatusHistory>       EquipmentStatusHistories      { get; set; }
         public DbSet<MaintenanceRequest>           MaintenanceRequests           { get; set; }
         public DbSet<MaintenanceAssignment>        MaintenanceAssignments        { get; set; }
         public DbSet<MaintenanceLog>               MaintenanceLogs               { get; set; }
         public DbSet<Inspection>                   Inspections                   { get; set; }
-        public DbSet<InspectionChecklistTemplate>  InspectionChecklistTemplates  { get; set; }
-        public DbSet<InspectionChecklistItem>      InspectionChecklistItems      { get; set; }
-        public DbSet<MediaAttachment>              MediaAttachments              { get; set; }
         public DbSet<EquipmentSchedule>            EquipmentSchedules            { get; set; }
         public DbSet<Notification>                 Notifications                 { get; set; }
-        public DbSet<AuditLog>                     AuditLogs                     { get; set; }
         public DbSet<DepreciationRecord>           DepreciationRecords           { get; set; }
         public DbSet<RetirementAssessment>         RetirementAssessments         { get; set; }
-        public DbSet<SystemSetting>                SystemSettings                { get; set; }
+        public DbSet<SystemSettings>               SystemSettings                { get; set; }
         public DbSet<GoogleOAuthToken>              GoogleOAuthTokens             { get; set; }
         public DbSet<GoogleOAuthState>              GoogleOAuthStates             { get; set; }
-=======
-        public DbSet<Department>             Departments              { get; set; }
-        public DbSet<Role>                   Roles                    { get; set; }
-        public DbSet<Users>                  Users                    { get; set; }
-        public DbSet<EquipmentCategory>      EquipmentCategories      { get; set; }
-        public DbSet<Equipment>              Equipment                { get; set; }
-        public DbSet<EquipmentStatusHistory> EquipmentStatusHistories { get; set; }
+        public DbSet<PendingUserRegistration>       PendingUserRegistrations      { get; set; }
         public DbSet<EquipmentActivityLog>   EquipmentActivityLogs    { get; set; }
-        public DbSet<MaintenanceRequest>     MaintenanceRequests      { get; set; }
-        public DbSet<MaintenanceAssignment>  MaintenanceAssignments   { get; set; }
-        public DbSet<MaintenanceLog>         MaintenanceLogs          { get; set; }
         public DbSet<MaintenanceRequestHistory> MaintenanceRequestHistories { get; set; }
-        public DbSet<Inspection>             Inspections              { get; set; }
-        public DbSet<EquipmentSchedule>      EquipmentSchedules       { get; set; }
-        public DbSet<Notification>           Notifications            { get; set; }
-        public DbSet<DepreciationRecord>     DepreciationRecords      { get; set; }
-        public DbSet<RetirementAssessment>   RetirementAssessments    { get; set; }
-        public DbSet<SystemSettings>         SystemSettings           { get; set; }
 
         // ── No-deletion rule ─────────────────────────────────────
         // Records are never deleted, only archived. Any code path that tries to delete
@@ -73,7 +51,6 @@ namespace cems_api.Data
                 throw new InvalidOperationException(
                     $"Deleting {deleted.Entity.GetType().Name} records is not allowed. Archive the record instead.");
         }
->>>>>>> 850e62d173f7d8fbba5bd15ae5df9ed933ee6069
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -123,6 +100,7 @@ namespace cems_api.Data
                 e.Property(u => u.FullName).IsRequired().HasMaxLength(120);
                 e.Property(u => u.Username).IsRequired().HasMaxLength(60);
                 e.Property(u => u.Email).IsRequired().HasMaxLength(150);
+                e.Property(u => u.EmailVerifiedAt);
                 e.Property(u => u.PasswordHash).IsRequired().HasMaxLength(255);
                 e.Property(u => u.AccountStatus).IsRequired().HasMaxLength(20).HasDefaultValue("Active");
                 e.Property(u => u.MustChangePassword).IsRequired().HasDefaultValue(false);
@@ -616,25 +594,8 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
-<<<<<<< HEAD
             // 21. SYSTEM SETTING
             // ════════════════════════════════════════════════════
-            modelBuilder.Entity<SystemSetting>(e =>
-            {
-                e.ToTable("SystemSetting");
-                e.HasKey(s => s.SettingId);
-                e.Property(s => s.SettingKey).IsRequired().HasMaxLength(100);
-                e.Property(s => s.SettingValue).HasMaxLength(500);
-                e.Property(s => s.Description).HasMaxLength(255);
-
-                e.HasIndex(s => s.SettingKey).IsUnique();
-
-                e.HasOne<Users>()
-                 .WithMany()
-                 .HasForeignKey(s => s.UpdatedByUserId)
-                 .OnDelete(DeleteBehavior.SetNull);
-            });
-
             modelBuilder.Entity<GoogleOAuthToken>(e =>
             {
                 e.ToTable("GoogleOAuthToken");
@@ -652,9 +613,41 @@ namespace cems_api.Data
                 e.Property(state => state.ExpiresAt).IsRequired();
             });
 
+            modelBuilder.Entity<PendingUserRegistration>(e =>
+            {
+                e.ToTable("PendingUserRegistration", table =>
+                    table.HasCheckConstraint(
+                        "CK_PendingUserRegistration_Attempts",
+                        "[FailedAttempts] BETWEEN 0 AND 4 AND [SendCount] BETWEEN 1 AND 5"));
+                e.HasKey(registration => registration.Id);
+                e.Property(registration => registration.FullName).IsRequired().HasMaxLength(120);
+                e.Property(registration => registration.Username).IsRequired().HasMaxLength(60);
+                e.Property(registration => registration.Email).IsRequired().HasMaxLength(150);
+                e.Property(registration => registration.PasswordHash).IsRequired().HasMaxLength(255);
+                e.Property(registration => registration.ProtectedOtp).IsRequired().HasMaxLength(500);
+                e.Property(registration => registration.ExpiresAt).IsRequired();
+                e.Property(registration => registration.CreatedAt).IsRequired();
+                e.Property(registration => registration.LastSentAt).IsRequired();
+                e.Property(registration => registration.SendCount).IsRequired();
+                e.Property(registration => registration.FailedAttempts).IsRequired();
+                e.HasIndex(registration => registration.Email).IsUnique();
+                e.HasIndex(registration => registration.Username).IsUnique();
+                e.HasIndex(registration => registration.CreatedByUserId);
+                e.HasOne<Role>()
+                    .WithMany()
+                    .HasForeignKey(registration => registration.RoleId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                e.HasOne<Department>()
+                    .WithMany()
+                    .HasForeignKey(registration => registration.DepartmentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                e.HasOne<Users>()
+                    .WithMany()
+                    .HasForeignKey(registration => registration.CreatedByUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
             // ════════════════════════════════════════════════════
-=======
->>>>>>> 850e62d173f7d8fbba5bd15ae5df9ed933ee6069
             // SEED DATA
             // ════════════════════════════════════════════════════
 

@@ -44,8 +44,30 @@ stored token unreadable and requires Google authorization again.
 Apply the database migration before starting the integration:
 
 ```powershell
-dotnet ef database update --project cems-api\cems-api.csproj
+dotnet run --project cems-api -- database-update
 ```
+
+## Administrator and Technician email verification
+
+Creating an Administrator or Technician starts a pending registration and sends
+a six-digit OTP through the connected CEMS Gmail account. The user row is
+created only after the OTP is verified. Apply migrations with the command above
+before enabling this flow, and complete Google OAuth authorization as a Super
+Admin so Gmail sending is available.
+
+OTP challenges are stored in `PendingUserRegistration`; the temporary password
+is BCrypt-hashed and the OTP is protected with ASP.NET Core Data Protection.
+Challenges expire after 5 minutes, allow 5 incorrect attempts, enforce a
+60-second resend cooldown, and allow at most 5 OTP sends during the 30-minute
+registration lifetime. API rate limits also apply per client IP. A successful
+verification removes the pending row and saves the user, activity record, and
+email-verified timestamp in one database transaction. Cancelling removes the
+pending row; abandoned rows are cleaned up when a new registration is started.
+
+Keep the Data Protection key ring persistent and private. If its keys are lost
+or rotated before a challenge is completed, the pending registration must be
+cancelled and started again. Email changes made later clear the account's
+`EmailVerifiedAt` timestamp.
 
 ## Authorization and endpoints
 

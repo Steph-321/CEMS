@@ -9,6 +9,7 @@ function homePathFor(role) {
 function Login({ setPath }) {
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const navigate = (path) => {
     window.history.pushState({}, '', path)
@@ -17,6 +18,7 @@ function Login({ setPath }) {
 
   const submit = async (event) => {
     event.preventDefault()
+    if (isSubmitting) return
     const form = new FormData(event.currentTarget)
     const identifier = String(form.get('username'))
     const password = String(form.get('password'))
@@ -27,12 +29,15 @@ function Login({ setPath }) {
     }
 
     // Accounts are checked only against the database, through the API.
+    setIsSubmitting(true)
     try {
       const user = await signInWithApi(identifier, password)
       navigate(homePathFor(user.role))
     } catch (apiError) {
       // The API already uses one message for unknown users and wrong passwords.
       setError(apiError.message || 'Could not sign in. Please try again.')
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -92,6 +97,7 @@ function Login({ setPath }) {
                     autoComplete="username"
                     required
                     onChange={() => setError('')}
+                    disabled={isSubmitting}
                   />
                 </div>
               </div>
@@ -110,12 +116,14 @@ function Login({ setPath }) {
                     autoComplete="current-password"
                     required
                     onChange={() => setError('')}
+                    disabled={isSubmitting}
                   />
                   <button
                     type="button"
                     className="auth-show-pw"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    disabled={isSubmitting}
                   >
                     {showPassword ? 'Hide' : 'Show'}
                   </button>
@@ -126,8 +134,8 @@ function Login({ setPath }) {
                 <p className="auth-error" role="alert">{error}</p>
               )}
 
-              <button type="submit" className="auth-submit">
-                Sign In
+              <button type="submit" className="auth-submit" disabled={isSubmitting}>
+                {isSubmitting ? 'Signing in…' : 'Sign In'}
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M5 12h14M12 5l7 7-7 7" />
                 </svg>

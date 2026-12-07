@@ -1,6 +1,7 @@
 using Google;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using System.Net.Http;
 using cems_api.Services;
 
 namespace cems_api.Middleware
@@ -32,6 +33,10 @@ namespace cems_api.Middleware
                      "Invalid request.",
                      exception.Message),
                 GoogleApiException =>
+                    (StatusCodes.Status502BadGateway,
+                     "Google API request failed.",
+                     "Check the Google integration and retry the request."),
+                HttpRequestException =>
                     (StatusCodes.Status502BadGateway,
                      "Google API request failed.",
                      "Check the Google integration and retry the request."),

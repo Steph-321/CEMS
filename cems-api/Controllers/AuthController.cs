@@ -106,6 +106,8 @@ namespace cems_api.Controllers
                 return Conflict(new { message = "That email is already used by another account." });
 
             user.FullName = req.FullName.Trim();
+            if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+                user.EmailVerifiedAt = null;
             user.Email = email;
             LogActivity(user.UserId, "Profile Updated", $"{user.Username} updated their name or email.", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();

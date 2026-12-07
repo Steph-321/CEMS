@@ -7,9 +7,10 @@ const tokenStorageKey = 'cems-api-token'
 export const sessionEvent = 'cems-session-changed'
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, details = {}) {
     super(message)
     this.status = status
+    this.retryAfterSeconds = details.retryAfterSeconds ?? null
   }
 }
 
@@ -57,8 +58,15 @@ async function send(path, init) {
     401: 'Your session has ended. Please sign in again.',
     403: 'You do not have permission to do that.',
     404: 'That record was not found.',
+    429: 'Too many requests. Wait a moment, then try again.',
+    502: 'The CEMS API could not be reached. Start the system with "npm run dev", then try again.',
+    503: 'The CEMS API is unavailable. Check that the API is running, then try again.',
   }[response.status] || `The server could not complete the request (error ${response.status}).`
-  throw new ApiError(data?.message || firstValidationError(data) || fallback, response.status)
+  throw new ApiError(
+    data?.message || firstValidationError(data) || data?.detail || data?.title || fallback,
+    response.status,
+    { retryAfterSeconds: data?.retryAfterSeconds },
+  )
 }
 
 /** Calls the API and returns parsed JSON (null for 204). Throws ApiError with a plain-language message. */

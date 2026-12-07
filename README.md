@@ -1,16 +1,31 @@
-# React + Vite
+# CEMS
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Run locally
 
-Currently, two official plugins are available:
+Install the prerequisites: the .NET SDK required by `cems-api` and Node.js/npm.
+Start SQL Server Express and make sure the `cedbms` database is available. From
+the repository root, run:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```powershell
+npm install
+npm run dev
+```
 
-## React Compiler
+`npm run dev` starts the ASP.NET API on `http://localhost:5000` and the Vite
+frontend. Open the frontend URL printed by Vite (normally
+`http://localhost:5173`). Keep this terminal open while using the app; stopping
+it stops both services. The frontend proxies `/api` requests to the API.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+To run either service separately, use two terminals:
 
-## Expanding the ESLint configuration
+```powershell
+dotnet run --project cems-api
+npm run dev:web
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+If sign-in reports that the API is unavailable, check the `npm run dev`
+terminal for an API startup or SQL Server connection error. Invalid credentials
+are reported separately; they do not indicate that the API is offline.
+
+See [cems-api/README.md](./cems-api/README.md) for database migrations,
+Google OAuth email/calendar setup, and Data Protection configuration.

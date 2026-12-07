@@ -8,6 +8,7 @@ namespace cems_api.DTOs
         public string FullName { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
+        public DateTime? EmailVerifiedAt { get; set; }
         public string Role { get; set; } = string.Empty;
         public int? DepartmentId { get; set; }
         public string? DepartmentCode { get; set; }
@@ -29,6 +30,17 @@ namespace cems_api.DTOs
         public int? DepartmentId { get; set; }
         [Required] public string TemporaryPassword { get; set; } = string.Empty;
     }
+
+    public sealed class VerifyUserEmailRequest
+    {
+        public string? Code { get; set; }
+    }
+
+    public sealed record UserRegistrationVerificationResponse(
+        Guid VerificationId,
+        string Email,
+        DateTime ExpiresAt,
+        DateTime ResendAvailableAt);
 
     public class UpdateUserRequest
     {

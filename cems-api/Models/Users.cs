@@ -19,6 +19,8 @@ namespace cems_api.Models
 
         public string Email { get; set; } = string.Empty;
 
+        public DateTime? EmailVerifiedAt { get; set; }
+
         public string PasswordHash { get; set; } = string.Empty;
 
         public string AccountStatus { get; set; } = "Active";

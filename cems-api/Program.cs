@@ -2,8 +2,10 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.Threading.RateLimiting;
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Auth.OAuth2.Flows;
 using Google.Apis.Calendar.v3;
@@ -14,6 +16,21 @@ using cems_api.Middleware;
 using cems_api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// ── CLI: database-update ──────────────────────────────────
+// Run with: dotnet run --project cems-api -- database-update
+// Applies EF migrations without starting the web server.
+if (args.Contains("database-update"))
+{
+    builder.Services.AddDbContext<CemsDbContext>(options =>
+        options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+    var cliApp = builder.Build();
+    await using var scope = cliApp.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<CemsDbContext>();
+    await db.Database.MigrateAsync();
+    return;
+}
 
 // ── CLI: init-admin ───────────────────────────────────────
 // Run with: dotnet run --project cems-api -- init-admin
@@ -56,6 +73,52 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var retryAfterSeconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+            ? Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+            : 60;
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            message = $"Too many verification requests. Retry in {retryAfterSeconds} seconds.",
+            retryAfterSeconds
+        }, cancellationToken);
+    };
+    options.AddPolicy("user-registration-start", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            }));
+    options.AddPolicy("user-registration-verify", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(10),
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            }));
+    options.AddPolicy("user-registration-resend", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            }));
+});
 
 // ── Google OAuth and API clients ───────────────────────────
 var dataProtection = builder.Services.AddDataProtection()
@@ -89,6 +152,7 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<IGoogleOAuthService, GoogleOAuthService>();
 builder.Services.AddScoped<IGoogleOAuthStateStore, GoogleOAuthStateStore>();
 builder.Services.AddScoped<IGoogleEmailService, GoogleEmailService>();
+builder.Services.AddScoped<UserEmailVerificationService>();
 builder.Services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
 builder.Services.AddSingleton<FileStorage>();
 builder.Services.AddHostedService<ScheduleAlertService>();
@@ -96,7 +160,6 @@ builder.Services.AddHostedService<ScheduleAlertService>();
 // as UTC when sending JSON ("...Z"); the browser then shows them in the user's local time.
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter()));
->>>>>>> 850e62d173f7d8fbba5bd15ae5df9ed933ee6069
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddExceptionHandler<GoogleIntegrationExceptionHandler>();
@@ -113,14 +176,8 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Keep a local development database in sync with the checked-in EF migrations.
-// Production deployments should apply migrations as part of their deployment process.
-if (app.Environment.IsDevelopment())
-{
-    await using var migrationScope = app.Services.CreateAsyncScope();
-    var db = migrationScope.ServiceProvider.GetRequiredService<CemsDbContext>();
-    await db.Database.MigrateAsync();
-}
+// Database migrations are intentionally not run automatically.
+// The API connects to the existing database without creating or altering objects.
 
 // ── Middleware ────────────────────────────────────────────
 app.UseExceptionHandler();
@@ -131,8 +188,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseCors("AllowFrontend");
 app.UseHttpsRedirection();
+app.UseRouting();
+app.UseCors("AllowFrontend");
 app.UseAuthentication();
 
 // A temporary password must be replaced before anything else: the token says so (TokenService),
@@ -151,5 +209,6 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 app.Run();

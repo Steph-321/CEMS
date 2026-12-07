@@ -8578,6 +8578,32 @@
 .admin-shell .check-row { display: flex !important; align-items: center; gap: 8px !important; }
 .admin-shell .check-row input { width: auto; min-height: auto; margin: 0; }
 .admin-shell .form-actions { justify-content: flex-end; margin-top: 4px; }
+.admin-shell .user-otp-view { display: grid; gap: 16px; max-width: 560px; margin: 0 auto; padding: 8px 0; }
+.admin-shell .user-otp-heading { display: grid; gap: 7px; }
+.admin-shell .user-otp-heading h2 { margin: 0; color: #26364c; font-size: 19px; }
+.admin-shell .user-otp-heading p { margin: 0; color: #65758a; font-size: 13px; line-height: 1.55; }
+.admin-shell .user-otp-heading strong { color: #34445a; overflow-wrap: anywhere; }
+.admin-shell .user-otp-fieldset { display: grid; gap: 9px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.admin-shell .user-otp-fieldset legend { margin-bottom: 9px; color: #34445a; font-size: 12px; font-weight: 700; }
+.admin-shell .user-otp-digits { display: flex; flex-wrap: wrap; gap: 9px; }
+.admin-shell .user-otp-digits input {
+  width: 48px;
+  min-height: 52px;
+  border: 1px solid #dfe5ec;
+  border-radius: 7px;
+  background: #fff;
+  color: #26364c;
+  padding: 6px;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell .user-otp-digits input:focus { border-color: #e7aa32; outline: 3px solid rgba(231, 170, 50, .2); }
+.admin-shell .user-otp-verify { width: fit-content; min-width: 180px; }
+.admin-shell .user-otp-note { margin: 0; color: #5d6b7f; }
+.admin-shell .user-otp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin-shell .user-otp-actions button:disabled { cursor: not-allowed; opacity: .58; }
 .admin-shell .action-row { flex-wrap: wrap; margin-top: 14px; }
 .admin-shell .form-note { color: #8391a3; font-size: 12px; line-height: 1.5; }
 .admin-shell .form-section-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 6px 0 12px; color: #34445a; font-size: 12px; font-weight: 700; }
@@ -8740,6 +8766,11 @@
   .admin-shell .agenda-event > span:nth-last-child(-n+2) { display: none; }
   .admin-shell .ticket-meta { grid-template-columns: 1fr; }
   .admin-shell .user-filter-bar { align-items: stretch; flex-direction: column; }
+  .admin-shell .user-otp-digits { gap: 7px; }
+  .admin-shell .user-otp-digits input { width: 42px; min-height: 48px; }
+  .admin-shell .user-otp-actions { align-items: stretch; flex-direction: column; }
+  .admin-shell .user-otp-actions button,
+  .admin-shell .user-otp-verify { width: 100%; }
   .admin-shell .admin-navigation button > span:not(.nav-icon) { display: block; }
 }
 
