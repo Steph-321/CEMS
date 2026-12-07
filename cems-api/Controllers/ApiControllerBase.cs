@@ -83,6 +83,16 @@ namespace cems_api.Controllers
                 ActivityDescription = description,
             });
 
+        /// <summary>
+        /// Repair reports that count as spending (Reports, Dashboard, Retirement): only the latest report of a request
+        /// closed as Completed or Unserviceable. Earlier reports on the same request were returned and replaced, so adding
+        /// them too would count the same repair twice. Logs without a request (older records) always count.
+        /// </summary>
+        protected IQueryable<MaintenanceLog> ApprovedRepairLogs() =>
+            Db.MaintenanceLogs.Where(l => l.RepairCost != null && (l.RequestId == null || (
+                Db.MaintenanceRequests.Any(r => r.RequestId == l.RequestId && (r.RequestStatus == "Completed" || r.RequestStatus == "Unserviceable"))
+                && !Db.MaintenanceLogs.Any(newer => newer.RequestId == l.RequestId && newer.MaintenanceLogId > l.MaintenanceLogId))));
+
         /// <summary>Request codes look like MR-2026-00001 (year submitted, running number).</summary>
         protected async Task<string> NextRequestCodeAsync()
         {

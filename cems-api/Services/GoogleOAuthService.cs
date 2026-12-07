@@ -12,18 +12,21 @@ namespace cems_api.Services
 
         private readonly IConfiguration _configuration;
         private readonly GoogleAuthorizationCodeFlow _flow;
+        private readonly IHostEnvironment _environment;
 
         public GoogleOAuthService(
             IConfiguration configuration,
-            GoogleAuthorizationCodeFlow flow)
+            GoogleAuthorizationCodeFlow flow,
+            IHostEnvironment environment)
         {
             _configuration = configuration;
             _flow = flow;
+            _environment = environment;
         }
 
         public string CreateAuthorizationUrl(string state)
         {
-            EnsureConfigured();
+            EnsureClientConfigured();
 
             var request = (GoogleAuthorizationCodeRequestUrl)
                 _flow.CreateAuthorizationCodeRequest(GetRedirectUri());
@@ -35,7 +38,7 @@ namespace cems_api.Services
 
         public async Task ExchangeCodeAsync(string code, CancellationToken cancellationToken)
         {
-            EnsureConfigured();
+            EnsureClientConfigured();
 
             var previousToken = await _flow.LoadTokenAsync(SystemAccountId, cancellationToken);
             var token = await _flow.ExchangeCodeForTokenAsync(
@@ -65,7 +68,7 @@ namespace cems_api.Services
 
         public async Task<UserCredential> GetCredentialAsync(CancellationToken cancellationToken)
         {
-            EnsureConfigured();
+            EnsureClientConfigured();
 
             var token = await _flow.LoadTokenAsync(SystemAccountId, cancellationToken);
             if (string.IsNullOrWhiteSpace(token?.RefreshToken))
@@ -76,19 +79,25 @@ namespace cems_api.Services
             return credential;
         }
 
-        private string GetRedirectUri() =>
-            _configuration["GOOGLE_REDIRECT_URI"]
-            ?? throw new GoogleIntegrationConfigurationException(
-                "GOOGLE_REDIRECT_URI is not configured.");
+        private string GetRedirectUri()
+        {
+            var configuredUri = _configuration["GOOGLE_REDIRECT_URI"];
+            if (!string.IsNullOrWhiteSpace(configuredUri))
+                return configuredUri;
+            if (_environment.IsDevelopment())
+                return "http://localhost:5000/signin-google";
 
-        private void EnsureConfigured()
+            throw new GoogleIntegrationConfigurationException(
+                "GOOGLE_REDIRECT_URI is required outside local development.");
+        }
+
+        private void EnsureClientConfigured()
         {
             if (string.IsNullOrWhiteSpace(_configuration["GOOGLE_CLIENT_ID"]) ||
-                string.IsNullOrWhiteSpace(_configuration["GOOGLE_CLIENT_SECRET"]) ||
-                string.IsNullOrWhiteSpace(_configuration["GOOGLE_REDIRECT_URI"]))
+                string.IsNullOrWhiteSpace(_configuration["GOOGLE_CLIENT_SECRET"]))
             {
                 throw new GoogleIntegrationConfigurationException(
-                    "Google OAuth configuration is incomplete. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI.");
+                    "Google OAuth client credentials are missing. Configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.");
             }
         }
     }

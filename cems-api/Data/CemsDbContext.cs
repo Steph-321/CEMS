@@ -8,6 +8,7 @@ namespace cems_api.Data
         public CemsDbContext(DbContextOptions<CemsDbContext> options) : base(options) { }
 
         // ── DbSets ───────────────────────────────────────────────
+<<<<<<< HEAD
         public DbSet<Department>                   Departments                   { get; set; }
         public DbSet<Role>                         Roles                         { get; set; }
         public DbSet<Users>                        Users                         { get; set; }
@@ -26,8 +27,27 @@ namespace cems_api.Data
         public DbSet<GoogleOAuthToken>              GoogleOAuthTokens             { get; set; }
         public DbSet<GoogleOAuthState>              GoogleOAuthStates             { get; set; }
         public DbSet<PendingUserRegistration>       PendingUserRegistrations      { get; set; }
+=======
+        public DbSet<Department>             Departments              { get; set; }
+        public DbSet<Role>                   Roles                    { get; set; }
+        public DbSet<Users>                  Users                    { get; set; }
+        public DbSet<EquipmentCategory>      EquipmentCategories      { get; set; }
+        public DbSet<Equipment>              Equipment                { get; set; }
+        public DbSet<EquipmentStatusHistory> EquipmentStatusHistories { get; set; }
+>>>>>>> 8a5945a1fb96fe3d1ccde931bc345f4b9ca5b04d
         public DbSet<EquipmentActivityLog>   EquipmentActivityLogs    { get; set; }
         public DbSet<MaintenanceRequestHistory> MaintenanceRequestHistories { get; set; }
+<<<<<<< HEAD
+=======
+        public DbSet<Inspection>             Inspections              { get; set; }
+        public DbSet<EquipmentSchedule>      EquipmentSchedules       { get; set; }
+        public DbSet<Notification>           Notifications            { get; set; }
+        public DbSet<DepreciationRecord>     DepreciationRecords      { get; set; }
+        public DbSet<RetirementAssessment>   RetirementAssessments    { get; set; }
+        public DbSet<SystemSettings>         SystemSettings           { get; set; }
+        public DbSet<GoogleOAuthToken>       GoogleOAuthTokens        { get; set; }
+        public DbSet<GoogleOAuthState>       GoogleOAuthStates        { get; set; }
+>>>>>>> 8a5945a1fb96fe3d1ccde931bc345f4b9ca5b04d
 
         // ── No-deletion rule ─────────────────────────────────────
         // Records are never deleted, only archived. Any code path that tries to delete
@@ -100,7 +120,11 @@ namespace cems_api.Data
                 e.Property(u => u.FullName).IsRequired().HasMaxLength(120);
                 e.Property(u => u.Username).IsRequired().HasMaxLength(60);
                 e.Property(u => u.Email).IsRequired().HasMaxLength(150);
+<<<<<<< HEAD
                 e.Property(u => u.EmailVerifiedAt);
+=======
+                e.Property(u => u.ProfilePhoto).HasMaxLength(64);
+>>>>>>> 8a5945a1fb96fe3d1ccde931bc345f4b9ca5b04d
                 e.Property(u => u.PasswordHash).IsRequired().HasMaxLength(255);
                 e.Property(u => u.AccountStatus).IsRequired().HasMaxLength(20).HasDefaultValue("Active");
                 e.Property(u => u.MustChangePassword).IsRequired().HasDefaultValue(false);
@@ -594,7 +618,11 @@ namespace cems_api.Data
             });
 
             // ════════════════════════════════════════════════════
+<<<<<<< HEAD
             // 21. SYSTEM SETTING
+=======
+            // 21. GOOGLE OAUTH
+>>>>>>> 8a5945a1fb96fe3d1ccde931bc345f4b9ca5b04d
             // ════════════════════════════════════════════════════
             modelBuilder.Entity<GoogleOAuthToken>(e =>
             {

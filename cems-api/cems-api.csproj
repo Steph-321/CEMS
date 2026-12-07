@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>cems_api</RootNamespace>
+    <UserSecretsId>cems-api-local-development</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

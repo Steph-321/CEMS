@@ -58,6 +58,12 @@ namespace cems_api.DTOs
         [Required] public string TemporaryPassword { get; set; } = string.Empty;
     }
 
+    /// <summary>The name POST /api/files returned, or null to remove the picture.</summary>
+    public class UpdateProfilePhotoRequest
+    {
+        [MaxLength(64)] public string? Photo { get; set; }
+    }
+
     public class UpdateProfileRequest
     {
         [Required, MaxLength(120)] public string FullName { get; set; } = string.Empty;

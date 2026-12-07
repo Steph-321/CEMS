@@ -46,9 +46,7 @@ function Login({ setPath }) {
       <div className="auth-card">
         {/* ── Left panel — branding ── */}
         <div className="auth-left">
-          <div className="auth-left-orb auth-left-orb-1" />
           <div className="auth-left-orb auth-left-orb-2" />
-          <div className="auth-left-orb auth-left-orb-3" />
 
           <div className="auth-left-content">
             <img src={seal} alt="Campus seal" className="auth-seal" />

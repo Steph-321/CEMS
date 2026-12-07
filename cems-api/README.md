@@ -7,27 +7,37 @@ Administrator or Super Admin JWT.
 
 ## Configuration
 
-Set these values in the API process environment (or a development-only secret
-store). Never add OAuth secrets, access tokens, or refresh tokens to source
-control:
+For local development, store the OAuth client credentials with .NET User
+Secrets; the API project is configured to load them in Development. Never put
+OAuth secrets, access tokens, or refresh tokens in source control:
 
 | Variable | Purpose |
 | --- | --- |
 | `GOOGLE_CLIENT_ID` | OAuth 2.0 web client ID |
 | `GOOGLE_CLIENT_SECRET` | OAuth 2.0 web client secret |
-| `GOOGLE_REDIRECT_URI` | Must exactly match a registered redirect URI; local default is `http://localhost:5000/signin-google` |
+| `GOOGLE_REDIRECT_URI` | Required outside Development; must exactly match a registered redirect URI. Local default: `http://localhost:5000/signin-google` |
 | `CEMS_DATA_PROTECTION_KEYS_PATH` | Optional persistent, private directory for ASP.NET Core Data Protection keys |
 
-For local PowerShell development, set the values in the same shell before
-starting the API:
+Create a **Web application** OAuth client in Google Cloud Console. Enable the
+Gmail API and Google Calendar API, add
+`http://localhost:5000/signin-google` as an authorized redirect URI, and
+configure the OAuth consent screen. If the consent screen is in Testing, add
+the Google account that will authorize CEMS as a test user. An API key is not
+a substitute for this OAuth client.
+
+Set the client ID and secret locally without committing them:
 
 ```powershell
-$env:GOOGLE_CLIENT_ID = "<OAuth client ID>"
-$env:GOOGLE_CLIENT_SECRET = "<rotated OAuth client secret>"
-$env:GOOGLE_REDIRECT_URI = "http://localhost:5000/signin-google"
-$env:CEMS_DATA_PROTECTION_KEYS_PATH = "$env:LOCALAPPDATA\CEMS\DataProtection-Keys"
-dotnet run --project cems-api\cems-api.csproj
+dotnet user-secrets set "GOOGLE_CLIENT_ID" "<OAuth client ID>" --project cems-api
+dotnet user-secrets set "GOOGLE_CLIENT_SECRET" "<OAuth client secret>" --project cems-api
+npm run dev
 ```
+
+The local redirect URI defaults to
+`http://localhost:5000/signin-google`; register that exact URI in Google Cloud
+Console. For production, provide all three OAuth settings through the hosting
+environment or a managed secret store, with the redirect URI registered for
+that deployment. Restart the API after changing credentials.
 
 The OAuth grant requests only Gmail send and Calendar event scopes. The
 authorization flow requests offline access and consent so Google can return a

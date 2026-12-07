@@ -142,6 +142,9 @@ namespace cems_api.Controllers
                 equipment = await Db.Equipment.FirstOrDefaultAsync(e => e.EquipmentId == input.EquipmentId);
                 if (equipment is null || equipment.IsArchived || equipment.DepartmentId != caller.DepartmentId)
                     return Fail(400, "Select active equipment from your department.");
+                // A repair would set it back to Available, undoing the SuperAdmin's retirement approval.
+                if (equipment.AvailabilityStatus == "Retired")
+                    return Fail(409, $"{equipment.AssetCode} is retired, so it can no longer be reported for repair.");
             }
             else if (input.ManualAsset is not null && caller.DepartmentId is not null)
             {

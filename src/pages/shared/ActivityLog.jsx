@@ -60,7 +60,7 @@ function ActivityLog({ Layout, setPath }) {
       actions={<button className="secondary-action" onClick={downloadCsv} disabled={!shown.length}>Download CSV</button>}>
       {error && <p className="save-error" role="alert">{error}</p>}
       <section className="admin-panel">
-        <div className="table-toolbar">
+        <div className="table-toolbar activity-log-toolbar">
           <label>From<input type="date" value={range.from} max={range.to} onChange={(event) => event.target.value && setRange({ ...range, from: event.target.value })} /></label>
           <label>To<input type="date" value={range.to} min={range.from} onChange={(event) => event.target.value && setRange({ ...range, to: event.target.value })} /></label>
           {isSuperAdmin && (
@@ -76,7 +76,7 @@ function ActivityLog({ Layout, setPath }) {
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search details, user, equipment…" aria-label="Search activity" />
         </div>
         {data.truncated && <p className="form-note">Showing the newest 1,000 entries. Narrow the dates to see older ones.</p>}
-        <div className="data-table">
+        <div className="data-table activity-log-table">
           <table>
             <thead><tr><th>WHEN</th><th>ACTIVITY</th><th>DETAILS</th><th>BY</th>{isSuperAdmin && <th>DEPT</th>}</tr></thead>
             <tbody>{shown.map((item) => (

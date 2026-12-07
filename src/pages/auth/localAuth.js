@@ -3,6 +3,14 @@
 import { apiFetch, getApiToken, setApiToken } from '../../api/client.js'
 
 const currentUserStorageKey = 'cems-current-user'
+// Shared by every open tab, so activity in one tab keeps the others signed in too.
+const lastActivityStorageKey = 'cems-last-activity'
+export const idleTimeoutMs = 30 * 60 * 1000
+
+/** Records that the signed-in user just did something (App.jsx calls this on clicks, typing, scrolling). */
+export function touchActivity() {
+  localStorage.setItem(lastActivityStorageKey, String(Date.now()))
+}
 
 /** Saves the signed-in user's own name and email to the database, then refreshes the session copy. */
 export async function updateMyProfile(details) {
@@ -12,6 +20,16 @@ export async function updateMyProfile(details) {
 
   const saved = await apiFetch('/auth/profile', { method: 'PUT', body: { fullName: name, email } })
   return saveCurrentUser({ ...getCurrentUser(), name: saved.fullName, email: saved.email })
+}
+
+export const profileChangedEvent = 'cems-profile-changed'
+
+/** Saves the signed-in user's profile picture (a name from uploadPhoto, or '' to remove it) to the database. */
+export async function updateMyProfilePhoto(fileName) {
+  const saved = await apiFetch('/auth/profile-photo', { method: 'PUT', body: { photo: fileName || null } })
+  const user = saveCurrentUser({ ...getCurrentUser(), profilePhoto: saved.profilePhoto })
+  window.dispatchEvent(new Event(profileChangedEvent))
+  return user
 }
 
 export function saveCurrentUser(account) {
@@ -24,8 +42,10 @@ export function saveCurrentUser(account) {
     department: account.role === 'SuperAdmin' ? '' : account.department || '',
     status: String(account.status),
     mustChangePassword: Boolean(account.mustChangePassword),
+    profilePhoto: account.profilePhoto || '',
   }
   localStorage.setItem(currentUserStorageKey, JSON.stringify(currentUser))
+  touchActivity()
   return currentUser
 }
 
@@ -47,7 +67,9 @@ export function getCurrentUser() {
 
   // A session counts only if it came from a database login that is still valid.
   // This also ends sessions left over from the old browser-only demo accounts.
-  if (!hasValidApiToken()) {
+  // ...and only while the user has been active in the last 30 minutes.
+  const lastActivity = Number(localStorage.getItem(lastActivityStorageKey))
+  if (!hasValidApiToken() || (lastActivity && Date.now() - lastActivity > idleTimeoutMs)) {
     clearCurrentUser()
     return null
   }
@@ -99,6 +121,7 @@ export async function signInWithApi(identifier, password) {
     department: result.departmentCode || '',
     status: 'Active',
     mustChangePassword: result.mustChangePassword,
+    profilePhoto: result.profilePhoto,
   })
 }
 

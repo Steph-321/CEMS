@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { ProfileAvatar, ProfilePhotoPicker } from '../shared/Photo.jsx'
 import StaffLayout from './StaffLayout.jsx'
 import {
   clearCurrentUser,
   getCurrentUser,
+  passwordProblem,
   updateMyProfile,
 } from '../auth/localAuth.js'
 import { apiFetch } from '../../api/client.js'
@@ -29,6 +31,8 @@ function Profile({ setPath }) {
   const [savingPassword, setSavingPassword] = useState(false)
   const name = currentUser?.name || 'Staff Member'
   const email = currentUser?.email || 'No email on file'
+  // The role from the database; "Staff" accounts are shown as Technician, as on the admin screens.
+  const roleLabel = currentUser?.role === 'Staff' ? 'Technician' : currentUser?.role || ''
   const initials = name.split(/\s+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
 
   const navigate = (path) => {
@@ -45,20 +49,10 @@ function Profile({ setPath }) {
     event.preventDefault()
     setPasswordError('')
 
-    if (passwordForm.next.length < 12
-      || !/[A-Z]/.test(passwordForm.next)
-      || !/[a-z]/.test(passwordForm.next)
-      || !/[0-9]/.test(passwordForm.next)
-      || !/[!@#$%^&*(),.?":{}|<>_\-+=/\\[\];'`~]/.test(passwordForm.next)) {
-      setPasswordError('Use at least 12 characters with uppercase and lowercase letters, a number, and a symbol.')
-      return
-    }
-    if (passwordForm.next !== passwordForm.confirm) {
-      setPasswordError('The new passwords do not match.')
-      return
-    }
-    if (passwordForm.next === passwordForm.current) {
-      setPasswordError('Choose a new password that is different from your current password.')
+    // Same rule as the server and the admin screens.
+    const problem = passwordProblem(passwordForm.current, passwordForm.next, passwordForm.confirm)
+    if (problem) {
+      setPasswordError(problem)
       return
     }
 
@@ -192,9 +186,10 @@ function Profile({ setPath }) {
             ) : (
               <>
                 <div className="staff-profile-identity">
-                  <div className="staff-profile-avatar">{initials}</div>
-                  <div><h2>{name}</h2><p>{email}</p><span className="staff-profile-role">Technician</span></div>
+                  <ProfileAvatar className="staff-profile-avatar" initials={initials} />
+                  <div><h2>{name}</h2><p>{email}</p>{roleLabel && <span className="staff-profile-role">{roleLabel}</span>}</div>
                 </div>
+                <ProfilePhotoPicker className="staff-profile-photo-picker" />
                 <button type="button" className="staff-profile-row-action" onClick={() => changePage('password')}>
                   Change Password
                 </button>
@@ -264,7 +259,7 @@ function Profile({ setPath }) {
               onChange={(value) => setPasswordForm((form) => ({ ...form, confirm: value }))}
               onToggle={() => setPasswordVisible((visible) => ({ ...visible, confirm: !visible.confirm }))}
             />
-            <p className="staff-password-hint">Use at least 12 characters, with uppercase and lowercase letters, a number, and a symbol.</p>
+            <p className="staff-password-hint">Use at least 8 characters with a letter and a number.</p>
             {passwordError && <p className="staff-profile-error" role="alert">{passwordError}</p>}
             <div className="staff-profile-actions">
               <button type="button" className="staff-profile-logout-button" onClick={() => changePage('profile')}>Cancel</button>

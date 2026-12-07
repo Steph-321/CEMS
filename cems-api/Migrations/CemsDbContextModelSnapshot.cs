@@ -22,6 +22,7 @@ namespace cems_api.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+<<<<<<< HEAD
             modelBuilder.Entity("cems_api.Models.GoogleOAuthState", b =>
                 {
                     b.Property<string>("StateHash")
@@ -130,6 +131,8 @@ namespace cems_api.Migrations
                         });
                 });
 
+=======
+>>>>>>> 8a5945a1fb96fe3d1ccde931bc345f4b9ca5b04d
             modelBuilder.Entity("cems_api.Models.Department", b =>
                 {
                     b.Property<int>("DepartmentId")
@@ -655,6 +658,38 @@ namespace cems_api.Migrations
                     b.HasIndex("EquipmentId");
 
                     b.ToTable("EquipmentStatusHistory", (string)null);
+                });
+
+            modelBuilder.Entity("cems_api.Models.GoogleOAuthState", b =>
+                {
+                    b.Property<string>("StateHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("StateHash");
+
+                    b.ToTable("GoogleOAuthState", (string)null);
+                });
+
+            modelBuilder.Entity("cems_api.Models.GoogleOAuthToken", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ProtectedToken")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("GoogleOAuthToken", (string)null);
                 });
 
             modelBuilder.Entity("cems_api.Models.Inspection", b =>
@@ -1227,6 +1262,10 @@ namespace cems_api.Migrations
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("ProfilePhoto")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<int>("RoleId")
                         .HasColumnType("int");

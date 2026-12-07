@@ -103,6 +103,9 @@ namespace cems_api.Controllers
             if (schedule is null || !ScheduleNotifier.IsInspection(schedule)) return Fail(404, "Inspection appointment not found.");
             var equipment = await Db.Equipment.FirstAsync(e => e.EquipmentId == schedule.EquipmentId);
             if (!caller.CanAccessDepartment(equipment.DepartmentId)) return Fail(404, "Inspection appointment not found.");
+            // A failed result would open a repair request, which would bring retired equipment back into service.
+            if (equipment.AvailabilityStatus == "Retired")
+                return Fail(409, $"{equipment.AssetCode} is retired, so its inspections can no longer be recorded. Cancel this appointment instead.");
             if (caller.Role == Roles.Staff && schedule.StaffUserId != caller.UserId && schedule.CreatedByUserId != caller.UserId)
                 return Fail(403, "Only the technician coordinating this inspection can record its result.");
             if (schedule.ScheduleStatus == "Cancelled") return Fail(409, "This inspection was cancelled.");

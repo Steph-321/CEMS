@@ -12217,3 +12217,46 @@ color: #fff;
     padding: 15px;
   }
 }
+
+/* Section tabs under grouped menu items (e.g. Equipment Inventory | Equipment Categories). */
+.admin-shell .page-section-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; }
+.admin-shell .page-section-bar .page-section-tabs,
+.admin-shell .page-section-bar .page-actions { margin: 0; }
+.admin-shell .page-section-bar .page-actions { margin-left: auto; }
+.admin-shell .page-section-bar + .admin-panel,
+.admin-shell .page-section-bar + .inventory-summary { margin-top: 0; }
+
+/* Checkbox filters in table toolbars ("Show archived"): keep the native checkbox size, not the text-input size. */
+.admin-shell .table-toolbar .checkbox-label { align-self: center; color: #34445a; font-size: 13px; cursor: pointer; }
+.admin-shell .table-toolbar .checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #d92931;
+}
+
+/* Profile pictures: the image fills the existing round avatar; initials show when there is none. */
+.profile-avatar { overflow: hidden; }
+.profile-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.staff-header-avatar .staff-header-avatar-inner { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; }
+.profile-photo-picker { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: 0 0 12px; }
+.profile-photo-picker .form-note { flex-basis: 100%; margin: 0; text-align: center; }
+.profile-photo-picker label.secondary-action { cursor: pointer; }
+.profile-photo-picker label.secondary-action.disabled { opacity: 0.6; cursor: wait; }
+.staff-profile-photo-picker { justify-content: flex-start; margin: 4px 0 14px; }
+.staff-profile-photo-picker .form-note { text-align: left; }
+
+/* Keep the page from shifting sideways when a filter makes the scrollbar appear or disappear. */
+html { scrollbar-gutter: stable; }
+
+/* Activity Log: fixed column widths so changing a filter never resizes the table. */
+.admin-shell .activity-log-table table { table-layout: fixed; width: 100%; }
+.admin-shell .activity-log-table th:nth-child(1) { width: 150px; }
+.admin-shell .activity-log-table th:nth-child(2) { width: 170px; }
+.admin-shell .activity-log-table th:nth-child(4) { width: 150px; }
+.admin-shell .activity-log-table th:nth-child(5) { width: 80px; }
+.admin-shell .activity-log-table td { overflow-wrap: anywhere; vertical-align: top; }
+/* The activity-type list changes with the dates; a fixed width stops the filters from jumping. */
+.admin-shell .activity-log-toolbar select { width: 180px; }

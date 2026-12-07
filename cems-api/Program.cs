@@ -52,9 +52,13 @@ builder.Services.AddDbContext<CemsDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // ── JWT Auth ─────────────────────────────────────────────
-var jwtKey = builder.Configuration["Jwt:SecretKey"]
-    ?? throw new InvalidOperationException(
-        "Jwt:SecretKey is not configured. Set the CEMS__Jwt__SecretKey environment variable.");
+// No default key in appsettings.json: a server without its own key must refuse to start,
+// otherwise tokens would be signed with a value anyone can read in the repository.
+var jwtKey = builder.Configuration["Jwt:SecretKey"];
+if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    throw new InvalidOperationException(
+        "Jwt:SecretKey is missing or shorter than 32 bytes. Set the Jwt__SecretKey environment variable " +
+        "(or use 'dotnet user-secrets set Jwt:SecretKey <value>' in development) to a long random value.");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

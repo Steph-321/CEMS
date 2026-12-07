@@ -35,7 +35,7 @@ const StaffScan = lazy(() => import('./pages/staff/scan.jsx'))
 const StaffProfile = lazy(() => import('./pages/staff/profile.jsx'))
 const StaffItemLog = lazy(() => import('./pages/staff/itemLog.jsx'))
 const StaffRepair = lazy(() => import('./pages/staff/staffRepair.jsx'))
-import { clearCurrentUser, getCurrentUser, saveCurrentUser } from './pages/auth/localAuth.js'
+import { clearCurrentUser, getCurrentUser, saveCurrentUser, touchActivity } from './pages/auth/localAuth.js'
 import './App.css'
 
 /** True when a database-backed session exists for the given role (see getCurrentUser). */
@@ -72,13 +72,27 @@ function App() {
     }
     window.addEventListener('popstate', onPopState)
     window.addEventListener(sessionEvent, onSession)
+
+    // Sign out after 30 minutes without any clicks, typing, scrolling or touches (in any tab).
+    let lastWrite = 0
+    const onActivity = () => {
+      if (Date.now() - lastWrite < 15_000 || !getCurrentUser()) return // throttle the storage writes
+      lastWrite = Date.now()
+      touchActivity()
+    }
+    const activityEvents = ['pointerdown', 'keydown', 'scroll', 'touchstart', 'mousemove']
+    activityEvents.forEach((name) => window.addEventListener(name, onActivity, { passive: true, capture: true }))
+    const idleCheck = window.setInterval(() => {
+      const onProtectedPage = protectedAreas.some(([prefix]) => window.location.pathname.startsWith(prefix))
+      if (onProtectedPage && !getCurrentUser()) window.dispatchEvent(new CustomEvent(sessionEvent, { detail: 'signed-out' }))
+    }, 30_000)
     // Refresh the saved user from the database once per page load (name, department, deactivation, password flag).
     if (getCurrentUser()) {
       apiFetch('/auth/me')
         .then((me) => {
           const user = getCurrentUser()
           if (!user) return
-          saveCurrentUser({ ...user, name: me.fullName, username: me.username, email: me.email, role: me.role, department: me.departmentCode || '', mustChangePassword: me.mustChangePassword })
+          saveCurrentUser({ ...user, name: me.fullName, username: me.username, email: me.email, role: me.role, department: me.departmentCode || '', mustChangePassword: me.mustChangePassword, profilePhoto: me.profilePhoto })
           setSessionVersion((version) => version + 1)
         })
         .catch(() => {})
@@ -86,6 +100,8 @@ function App() {
     return () => {
       window.removeEventListener('popstate', onPopState)
       window.removeEventListener(sessionEvent, onSession)
+      activityEvents.forEach((name) => window.removeEventListener(name, onActivity, { capture: true }))
+      window.clearInterval(idleCheck)
     }
   }, [])
 

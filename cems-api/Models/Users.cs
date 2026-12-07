@@ -29,6 +29,9 @@ namespace cems_api.Models
 
         public DateTime? LastLogin { get; set; }
 
+        /// <summary>Stored file name of the profile picture (the image is in the uploads folder, see FileStorage). Null = initials.</summary>
+        public string? ProfilePhoto { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         /// <summary>

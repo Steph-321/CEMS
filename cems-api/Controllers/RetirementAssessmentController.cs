@@ -35,7 +35,6 @@ namespace cems_api.Controllers
     {
         // Same rules as the Financial & Retirement report (src/pages/shared/reports/reportMath.js);
         // the repair-ratio threshold comes from System Settings.
-        private static readonly string[] ClosedWithRepair = { "Completed", "Unserviceable" };
         private static readonly string[] OpenRequestStatuses = { "Unassigned", "Assigned", "In Progress", "For Review" };
 
         public RetirementAssessmentController(CemsDbContext db) : base(db) { }
@@ -163,6 +162,15 @@ namespace cems_api.Controllers
             if (assessment is null) return Fail(404, "Assessment not found.");
             if (assessment.DecisionStatus != "Review") return Fail(409, "This assessment has already been decided.");
             var equipment = await Db.Equipment.FirstAsync(e => e.EquipmentId == assessment.EquipmentId);
+            // A request may have been opened after the proposal; retiring now would leave it open on retired equipment.
+            if (body.Approve)
+            {
+                var openRequest = await Db.MaintenanceRequests
+                    .Where(r => r.EquipmentId == equipment.EquipmentId && OpenRequestStatuses.Contains(r.RequestStatus))
+                    .Select(r => r.RequestCode).FirstOrDefaultAsync();
+                if (openRequest is not null)
+                    return Fail(409, $"{equipment.AssetCode} has an open maintenance request ({openRequest}). Close or cancel it before approving retirement.");
+            }
             var deciderName = await Db.Users.Where(u => u.UserId == caller.UserId).Select(u => u.FullName).FirstAsync();
 
             assessment.DecisionStatus = body.Approve ? "Approve Retirement" : "Keep";
@@ -191,24 +199,26 @@ namespace cems_api.Controllers
 
         // ── Helpers ──────────────────────────────────────────
 
-        private IQueryable<CandidateRow> CandidateRows(IQueryable<Equipment> equipment) => equipment.Select(e => new CandidateRow
+        private IQueryable<CandidateRow> CandidateRows(IQueryable<Equipment> equipment)
         {
-            EquipmentId = e.EquipmentId,
-            AssetCode = e.AssetCode,
-            EquipmentName = e.EquipmentName,
-            DepartmentCode = e.Department!.Code,
-            Category = e.Category!.CategoryName,
-            AssetDate = e.AssetDate,
-            AcquisitionCost = e.AcquisitionCost,
-            UsefulLifeYears = e.UsefulLifeYears,
-            Condition = e.Condition,
-            AvailabilityStatus = e.AvailabilityStatus,
-            // Only approved repairs count, as in the reports.
-            RepairCost = Db.MaintenanceLogs.Where(l => l.EquipmentId == e.EquipmentId && l.RepairCost != null
-                && (l.RequestId == null || Db.MaintenanceRequests.Any(r => r.RequestId == l.RequestId && ClosedWithRepair.Contains(r.RequestStatus))))
-                .Sum(l => (decimal?)l.RepairCost) ?? 0,
-            InReview = Db.RetirementAssessments.Any(a => a.EquipmentId == e.EquipmentId && a.DecisionStatus == "Review"),
-        });
+            var approvedLogs = ApprovedRepairLogs();
+            return equipment.Select(e => new CandidateRow
+            {
+                EquipmentId = e.EquipmentId,
+                AssetCode = e.AssetCode,
+                EquipmentName = e.EquipmentName,
+                DepartmentCode = e.Department!.Code,
+                Category = e.Category!.CategoryName,
+                AssetDate = e.AssetDate,
+                AcquisitionCost = e.AcquisitionCost,
+                UsefulLifeYears = e.UsefulLifeYears,
+                Condition = e.Condition,
+                AvailabilityStatus = e.AvailabilityStatus,
+                // Only approved repairs count (latest report per request), as in the reports.
+                RepairCost = approvedLogs.Where(l => l.EquipmentId == e.EquipmentId).Sum(l => (decimal?)l.RepairCost) ?? 0,
+                InReview = Db.RetirementAssessments.Any(a => a.EquipmentId == e.EquipmentId && a.DecisionStatus == "Review"),
+            });
+        }
 
         private class CandidateRow
         {

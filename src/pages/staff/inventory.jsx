@@ -14,13 +14,6 @@ const statusFilters = [
   { value: 'Out of Service', label: 'Out of service' },
 ]
 
-const locationOrder = [
-  'Computer Laboratory 1',
-  'Computer Laboratory 2',
-  'Computer Laboratory 3',
-  'BSIT Department / Faculty',
-  'Media Room',
-]
 
 const logExportColumns = [
   ['Equipment ID', (asset) => asset.id],
@@ -36,17 +29,6 @@ const logExportColumns = [
   ['Warranty', (asset) => asset.warranty],
 ]
 
-function categoryLabel(category) {
-  const labels = {
-    'Computer Equipment': 'Computers',
-    'Presentation Equipment': 'Presentation',
-    'Networking Equipment': 'Networking',
-    'Computer Accessories': 'Accessories',
-    'Storage Device': 'Storage',
-    'Not categorized': 'Uncategorized',
-  }
-  return labels[category] || category
-}
 
 function statusLabel(status) {
   return status === 'Available' ? 'Usable' : status
@@ -212,12 +194,8 @@ function Inventory({ setPath }) {
       const equipmentOrder = compareEquipment(firstItems[0], secondItems[0], sortMode)
       if (equipmentOrder !== 0) return equipmentOrder
 
-      const first = firstLocation
-      const second = secondLocation
-      const firstOrder = locationOrder.indexOf(first)
-      const secondOrder = locationOrder.indexOf(second)
-      return (firstOrder < 0 ? locationOrder.length : firstOrder) - (secondOrder < 0 ? locationOrder.length : secondOrder)
-        || first.localeCompare(second)
+      // Rooms come from the equipment records (there is no rooms table), so they sort alphabetically.
+      return firstLocation.localeCompare(secondLocation, undefined, { numeric: true })
     })
   }, [filteredEquipment, sortMode])
 
@@ -422,7 +400,7 @@ function Inventory({ setPath }) {
                             onClick={() => setSelectedCategory((current) => current === category ? 'All' : category)}
                           >
                             <StaffIcon name={category === 'Computer Equipment' ? 'computer' : 'inventory'} />
-                            <span>{categoryLabel(category)}</span>
+                            <span>{category}</span>
                             <small>{count}</small>
                           </button>
                         ))}

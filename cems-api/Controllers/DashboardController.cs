@@ -16,8 +16,6 @@ namespace cems_api.Controllers
     public class DashboardController : ApiControllerBase
     {
         private static readonly string[] OpenRequestStatuses = { "Unassigned", "Assigned", "In Progress", "For Review" };
-        // Same rule as Reports and Retirement: only repairs an Administrator approved count as spending.
-        private static readonly string[] ClosedWithRepair = { "Completed", "Unserviceable" };
 
         public DashboardController(CemsDbContext db) : base(db) { }
 
@@ -45,9 +43,8 @@ namespace cems_api.Controllers
 
             // Approved repair spending for the last 6 calendar months.
             var firstMonth = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-5);
-            var costRows = await Db.MaintenanceLogs.AsNoTracking()
-                .Where(l => equipmentIds.Contains(l.EquipmentId) && l.CompletedAt >= firstMonth && l.RepairCost != null
-                    && (l.RequestId == null || Db.MaintenanceRequests.Any(r => r.RequestId == l.RequestId && ClosedWithRepair.Contains(r.RequestStatus))))
+            var costRows = await ApprovedRepairLogs().AsNoTracking()
+                .Where(l => equipmentIds.Contains(l.EquipmentId) && l.CompletedAt >= firstMonth)
                 .GroupBy(l => new { l.CompletedAt!.Value.Year, l.CompletedAt.Value.Month })
                 .Select(g => new { g.Key.Year, g.Key.Month, Total = g.Sum(l => l.RepairCost!.Value) })
                 .ToListAsync();

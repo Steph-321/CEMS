@@ -2,22 +2,26 @@ using Google;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using cems_api.Constants;
+using cems_api.Data;
 using cems_api.DTOs;
 using cems_api.Services;
 
 namespace cems_api.Controllers
 {
     [ApiController]
-    [Authorize(Roles = $"{Roles.SuperAdmin},{Roles.Administrator}")]
+    // SuperAdmin only: the connected Gmail account belongs to the institution, so department Administrators
+    // must not be able to send arbitrary mail from it. Every send is written to the activity log.
+    [Authorize(Roles = Roles.SuperAdmin)]
     [Route("api/notifications")]
-    public sealed class GoogleNotificationController : ControllerBase
+    public sealed class GoogleNotificationController : ApiControllerBase
     {
         private readonly IGoogleEmailService _email;
         private readonly ILogger<GoogleNotificationController> _logger;
 
         public GoogleNotificationController(
+            CemsDbContext db,
             IGoogleEmailService email,
-            ILogger<GoogleNotificationController> logger)
+            ILogger<GoogleNotificationController> logger) : base(db)
         {
             _email = email;
             _logger = logger;
@@ -32,9 +36,14 @@ namespace cems_api.Controllers
             [FromBody] SendEmailRequest request,
             CancellationToken cancellationToken)
         {
+            var caller = await GetCallerAsync();
+            if (caller is null) return Unauthorized();
             try
             {
-                return Ok(await _email.SendAsync(request, cancellationToken));
+                var sent = await _email.SendAsync(request, cancellationToken);
+                LogActivity(caller.UserId, "Email Sent", $"Email \"{request.Subject}\" was sent to {request.To} through the connected Google account.");
+                await Db.SaveChangesAsync(CancellationToken.None);
+                return Ok(sent);
             }
             catch (ArgumentException exception)
             {

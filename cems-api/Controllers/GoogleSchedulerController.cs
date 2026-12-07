@@ -8,7 +8,8 @@ using cems_api.Services;
 namespace cems_api.Controllers
 {
     [ApiController]
-    [Authorize(Roles = $"{Roles.SuperAdmin},{Roles.Administrator}")]
+    // SuperAdmin only: this is one shared calendar with no department boundaries.
+    [Authorize(Roles = Roles.SuperAdmin)]
     [Route("api/scheduler/events")]
     public sealed class GoogleSchedulerController : ControllerBase
     {
