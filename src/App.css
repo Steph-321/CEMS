@@ -1965,6 +1965,143 @@
   box-shadow: 0 7px 22px rgba(38, 54, 77, .045);
 }
 
+.staff-dashboard-focus {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #fff 0%, #fff8f9 100%);
+  padding: 17px;
+  margin-top: 15px;
+  box-shadow: 0 7px 22px rgba(38, 54, 77, .045);
+}
+
+.staff-dashboard-focus::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #e11d48, #fb7185 45%, transparent 90%);
+  content: "";
+}
+
+.staff-dashboard-widget-kicker {
+  margin: 0 0 3px;
+  color: #e11d48;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.staff-focus-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.staff-focus-card {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 10px;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #edf1f5;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .82);
+  padding: 10px;
+  color: #64748b;
+  text-align: left;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+
+.staff-focus-card:hover {
+  border-color: #fda4af;
+  background: #fff;
+  transform: translateY(-1px);
+}
+
+.staff-focus-card.priority {
+  border-color: #fecdd3;
+}
+
+.staff-focus-icon,
+.staff-focus-note-mark {
+  display: grid;
+  place-items: center;
+  color: #e11d48;
+}
+
+.staff-focus-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #fff1f2;
+}
+
+.staff-focus-icon.calendar {
+  color: #7c3aed;
+  background: #f5f3ff;
+}
+
+.staff-focus-icon.inventory {
+  color: #0369a1;
+  background: #f0f9ff;
+}
+
+.staff-focus-icon svg,
+.staff-focus-note-mark svg {
+  width: 15px;
+  height: 15px;
+}
+
+.staff-focus-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.staff-focus-copy strong {
+  color: #26364d;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.staff-focus-copy small {
+  overflow: hidden;
+  color: #5d6b7f;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staff-focus-card > b {
+  color: #94a3b8;
+  font-size: 18px;
+}
+
+.staff-focus-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 11px;
+  color: #5d6b7f;
+}
+
+.staff-focus-note-mark {
+  width: 23px;
+  height: 23px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #fff1f2;
+}
+
+.staff-focus-note p {
+  margin: 0;
+  font-size: 12px;
+}
+
 .staff-dashboard-health::before,
 .staff-dashboard-activity::before {
   position: absolute;
@@ -5677,16 +5814,22 @@
 
   .staff-dashboard-stage .staff-health-breakdown,
   .staff-dashboard-stage .staff-activity-timeline,
-  .staff-dashboard-stage .staff-dashboard-activity-empty {
+  .staff-dashboard-stage .staff-dashboard-activity-empty,
+  .staff-dashboard-stage .staff-focus-grid {
     min-width: 0;
     width: 100%;
   }
 
   .staff-dashboard-stage .staff-health-breakdown button,
-  .staff-dashboard-stage .staff-activity-item {
+  .staff-dashboard-stage .staff-activity-item,
+  .staff-dashboard-stage .staff-focus-card {
     min-height: 42px;
     padding-top: 10px;
     padding-bottom: 10px;
+  }
+
+  .staff-focus-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -10803,6 +10946,97 @@ color: #fff;
     inset 0 1px 0 rgba(255, 255, 255, .16),
     0 12px 26px rgba(15, 23, 42, .16),
     0 24px 44px rgba(15, 23, 42, .08);
+}
+
+/* Keep dashboard panels aligned and give every major panel the same silhouette. */
+.staff-dashboard-stage .staff-welcome-card,
+.staff-dashboard-stage .staff-notice-empty,
+.staff-dashboard-stage .staff-schedule-dashboard-empty,
+.staff-dashboard-stage .staff-dashboard-focus,
+.staff-dashboard-stage .staff-dashboard-health,
+.staff-dashboard-stage .staff-dashboard-activity,
+.staff-dashboard-stage .staff-report-card {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 18px;
+}
+
+.staff-dashboard-stage .staff-notice-section,
+.staff-dashboard-stage .staff-dashboard-focus,
+.staff-dashboard-stage .staff-dashboard-health,
+.staff-dashboard-stage .staff-dashboard-activity {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.staff-dashboard-stage .staff-notice-section {
+  margin-top: 0;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .88);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .86),
+    0 8px 18px rgba(15, 23, 42, .045),
+    0 18px 34px rgba(15, 23, 42, .055);
+  padding: 18px;
+}
+
+.staff-dashboard-stage .staff-notice-section > .staff-notice-heading {
+  margin-top: 0;
+}
+
+.staff-dashboard-stage .staff-notice-section > .staff-notice-empty,
+.staff-dashboard-stage .staff-notice-section > .staff-schedule-dashboard-empty {
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  padding: 18px 0 4px;
+}
+
+.staff-dashboard-stage .staff-focus-card,
+.staff-dashboard-stage .staff-health-breakdown button,
+.staff-dashboard-stage .staff-schedule-dashboard-item {
+  border-radius: 12px;
+}
+
+/* Header actions stay inside their section instead of shrinking or touching the edge. */
+.staff-dashboard-stage .staff-notice-heading {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 2px;
+}
+
+.staff-dashboard-stage .staff-notice-heading h2 {
+  min-width: 0;
+}
+
+.staff-dashboard-stage .staff-notice-count {
+  min-width: 42px;
+  width: auto;
+  height: 32px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 10px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.staff-dashboard-stage .staff-notice-link {
+  min-height: 32px !important;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  border-radius: 8px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.staff-dashboard-stage .staff-notice-link:hover {
+  background: rgba(217, 41, 49, .08);
 }
 
 .staff-dashboard-stage .staff-scan-camera-stage {
