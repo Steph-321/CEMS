@@ -16,6 +16,38 @@ namespace cems_api.Controllers
 
         public AuthController(CemsDbContext db, TokenService tokens) : base(db) => _tokens = tokens;
 
+        private const int MaxFailedLogins = 5;
+        private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
+        /// <summary>A real BCrypt hash to check against when the account does not exist (same cost as stored hashes).</summary>
+        private static readonly Lazy<string> TimingDummyHash = new(() => BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString()));
+
+        private static string LockedMessage(DateTime lockoutEndUtc) =>
+            $"Too many wrong passwords. This account is locked for {Math.Max(1, (int)Math.Ceiling((lockoutEndUtc - DateTime.UtcNow).TotalMinutes))} more minute(s).";
+
+        private static string Shorten(string value) => value.Length > 100 ? value[..100] : value;
+
+        // ── POST /api/auth/logout ────────────────────────────
+        /// <summary>
+        /// Ends the session on the server, not just in the browser: raising TokenVersion invalidates this token
+        /// (and any copy of it) on every device, then the cookie is removed.
+        /// </summary>
+        [HttpPost("logout")]
+        [AllowAnonymous]
+        public async Task<IActionResult> Logout()
+        {
+            var caller = await GetCallerAsync();
+            if (caller is not null)
+            {
+                var user = await Db.Users.FirstAsync(u => u.UserId == caller.UserId);
+                user.TokenVersion++;
+                LogActivity(user.UserId, "Signed Out", $"{user.Username} signed out.", departmentId: user.DepartmentId);
+                await Db.SaveChangesAsync();
+            }
+            SessionCookie.Delete(HttpContext);
+            return NoContent();
+        }
+
         // ── POST /api/auth/login ─────────────────────────────
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequest req)
@@ -36,10 +68,39 @@ namespace cems_api.Controllers
                     u.Email.ToLower()    == identifier);
 
             if (user is null)
+            {
+                // Spend the same time as a real password check, so response time does not reveal which usernames exist.
+                BCrypt.Net.BCrypt.Verify(req.Password, TimingDummyHash.Value);
+                LogActivity(null, "Sign-in Failed", $"Failed sign-in for unknown account \"{Shorten(identifier)}\".");
+                await Db.SaveChangesAsync();
                 return Unauthorized(new { message = "Incorrect username or password." });
+            }
+
+            // Locked accounts are refused before the password is even checked, so guessing cannot continue.
+            if (user.LockoutEndUtc > DateTime.UtcNow)
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { message = LockedMessage(user.LockoutEndUtc.Value) });
 
             if (!BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
-                return Unauthorized(new { message = "Incorrect username or password." });
+            {
+                user.FailedLoginCount++;
+                var locked = user.FailedLoginCount >= MaxFailedLogins;
+                if (locked)
+                {
+                    user.LockoutEndUtc = DateTime.UtcNow.Add(LockoutDuration);
+                    user.FailedLoginCount = 0;
+                }
+                LogActivity(user.UserId, locked ? "Account Locked" : "Sign-in Failed",
+                    locked
+                        ? $"{user.Username} was locked for {LockoutDuration.TotalMinutes:0} minutes after {MaxFailedLogins} wrong passwords."
+                        : $"Wrong password for {user.Username} (attempt {user.FailedLoginCount} of {MaxFailedLogins}).",
+                    departmentId: user.DepartmentId);
+                await Db.SaveChangesAsync();
+                return locked
+                    ? StatusCode(StatusCodes.Status429TooManyRequests, new { message = LockedMessage(user.LockoutEndUtc!.Value) })
+                    : Unauthorized(new { message = "Incorrect username or password." });
+            }
+            user.FailedLoginCount = 0;
+            user.LockoutEndUtc = null;
 
             if (user.AccountStatus != "Active")
                 return Unauthorized(new { message = "This account is deactivated. Contact an administrator." });
@@ -52,9 +113,10 @@ namespace cems_api.Controllers
             LogActivity(user.UserId, "Signed In", $"{user.Username} ({roleName}) signed in.", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
 
+            // The token goes into the HttpOnly cookie only; the response body carries no token.
+            SessionCookie.Append(HttpContext, _tokens.CreateToken(user, roleName));
             return Ok(new LoginResponse
             {
-                Token        = _tokens.CreateToken(user, roleName),
                 UserId       = user.UserId,
                 FullName     = user.FullName,
                 Username     = user.Username,
@@ -156,9 +218,11 @@ namespace cems_api.Controllers
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
             user.MustChangePassword = false;
+            user.TokenVersion++; // signs out every other device that used the old password
             LogActivity(user.UserId, "Password Changed", $"{user.Username} changed their password.", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
-            return Ok(new { token = _tokens.CreateToken(user, caller.Role) });
+            SessionCookie.Append(HttpContext, _tokens.CreateToken(user, caller.Role)); // this device stays signed in
+            return NoContent();
         }
     }
 }

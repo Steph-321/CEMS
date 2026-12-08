@@ -844,6 +844,7 @@ namespace cems_api.Controllers
                     if (request.Role != Roles.Administrator && request.Role != Roles.Staff)
                         return Fail(400, "Role must be Administrator or Staff.");
                     user.RoleId = (await Db.Roles.FirstAsync(r => r.RoleName == request.Role)).RoleId;
+                    user.TokenVersion++; // their old token still carries the old role
                 }
                 if (request.DepartmentId is not null && request.DepartmentId != user.DepartmentId)
                 {
@@ -851,6 +852,7 @@ namespace cems_api.Controllers
                     if (department is null || !department.IsActive || department.IsArchived)
                         return Fail(400, "Select an active department.");
                     user.DepartmentId = department.DepartmentId;
+                    user.TokenVersion++; // sign in again under the new department
                 }
             }
 
@@ -888,6 +890,7 @@ namespace cems_api.Controllers
             }
 
             user.AccountStatus = status;
+            if (status == "Deactivated") user.TokenVersion++; // signed out everywhere immediately
             LogActivity(caller.UserId, status == "Active" ? "Account Activated" : "Account Deactivated",
                 $"Account {user.Username} ({user.FullName}) was {(status == "Active" ? "activated" : "deactivated")}.", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
@@ -910,6 +913,9 @@ namespace cems_api.Controllers
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.TemporaryPassword);
             user.MustChangePassword = true;
+            user.TokenVersion++;          // anyone still signed in with the old password is signed out
+            user.FailedLoginCount = 0;    // a reset also unlocks an account locked by wrong passwords
+            user.LockoutEndUtc = null;
             LogActivity(caller.UserId, "Password Reset", $"A temporary password was set for {user.Username} ({user.FullName}).", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
             return NoContent();

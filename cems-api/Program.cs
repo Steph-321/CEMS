@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -72,7 +74,49 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidIssuer              = builder.Configuration["Jwt:Issuer"],
             ValidAudience            = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey         = new SymmetricSecurityKey(
-                                           Encoding.UTF8.GetBytes(jwtKey))
+                                           Encoding.UTF8.GetBytes(jwtKey)),
+            ClockSkew                = TimeSpan.Zero,
+        };
+        options.Events = new JwtBearerEvents
+        {
+            // The token is read only from the HttpOnly session cookie. An "Authorization: Bearer" header is
+            // ignored, so a token copied out of the browser cannot be replayed from Postman or another site.
+            OnMessageReceived = context =>
+            {
+                context.Token = context.Request.Cookies[SessionCookie.Name];
+                return Task.CompletedTask;
+            },
+            // A valid signature is not enough: the account must still exist, be active, be in an active
+            // department, have the same role, and the token's version must match the database. Logging out,
+            // changing or resetting a password, or deactivating an account raises the version, which ends
+            // every older token at once.
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal!;
+                var idText = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
+                var db = context.HttpContext.RequestServices.GetRequiredService<CemsDbContext>();
+                var user = int.TryParse(idText, out var userId)
+                    ? await db.Users.AsNoTracking().Include(u => u.Role).Include(u => u.Department)
+                        .FirstOrDefaultAsync(u => u.UserId == userId)
+                    : null;
+                if (user is null
+                    || user.AccountStatus != "Active"
+                    || user.Department is { IsActive: false } or { IsArchived: true }
+                    || user.Role?.RoleName != principal.FindFirstValue(ClaimTypes.Role)
+                    || user.TokenVersion.ToString() != principal.FindFirstValue(TokenService.TokenVersionClaim))
+                {
+                    SessionCookie.Delete(context.HttpContext);
+                    context.Fail("This session has ended.");
+                    return;
+                }
+                // Sliding expiry: while the user keeps working the session is renewed; 30 minutes without any
+                // request and the token expires on the server, no matter what the browser does.
+                if (context.SecurityToken.ValidTo - DateTime.UtcNow < SessionCookie.Lifetime / 2)
+                {
+                    var tokens = context.HttpContext.RequestServices.GetRequiredService<TokenService>();
+                    SessionCookie.Append(context.HttpContext, tokens.CreateToken(user, user.Role!.RoleName));
+                }
+            },
         };
     });
 
@@ -151,6 +195,7 @@ builder.Services.AddSingleton<UserEmailVerificationRequestRateLimiter>();
 builder.Services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
 builder.Services.AddSingleton<FileStorage>();
 builder.Services.AddHostedService<ScheduleAlertService>();
+builder.Services.AddHostedService<NotificationEmailService>();
 // All DateTimes are stored in UTC. SQL Server hands them back without a time zone, so mark them
 // as UTC when sending JSON ("...Z"); the browser then shows them in the user's local time.
 builder.Services.AddControllers()
@@ -160,19 +205,35 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddExceptionHandler<GoogleIntegrationExceptionHandler>();
 builder.Services.AddProblemDetails();
 
-// ── CORS (allow React dev server) ─────────────────────────
+// ── CORS (which frontend addresses may call the API) ──────
+// appsettings.json lists the Vite dev server. When hosted, set Cors__AllowedOrigins__0 (and __1, ...)
+// to the deployed frontend address, e.g. https://cems.vercel.app (no trailing slash).
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
-        policy.WithOrigins("http://localhost:5173")
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
-              .AllowAnyMethod());
+              .AllowAnyMethod()
+              .AllowCredentials()); // lets the listed frontend send the session cookie
 });
 
 var app = builder.Build();
 
+<<<<<<< Updated upstream
 // Database migrations are intentionally not run automatically.
 // The API connects to the existing database without creating or altering objects.
+=======
+// Keep the database in sync with the checked-in EF migrations: always in Development, and on a hosted
+// server only when Database__MigrateOnStartup=true is set (so the hosted database is updated by the
+// server itself, without pointing EF tools on a laptop at it).
+if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await using var migrationScope = app.Services.CreateAsyncScope();
+    var db = migrationScope.ServiceProvider.GetRequiredService<CemsDbContext>();
+    await db.Database.MigrateAsync();
+}
+>>>>>>> Stashed changes
 
 // ── Middleware ────────────────────────────────────────────
 app.UseExceptionHandler();
@@ -183,6 +244,27 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+<<<<<<< Updated upstream
+=======
+// Security headers on every API response:
+// nosniff stops browsers guessing file types (an uploaded "photo" can never run as a script);
+// DENY stops other sites framing CEMS (click-jacking); no-referrer keeps CEMS addresses out of other sites' logs;
+// no-store stops the browser keeping copies of personal data (users, reports) in its cache.
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "no-referrer";
+    headers["Cache-Control"] = "no-store";
+    await next();
+});
+
+if (!app.Environment.IsDevelopment())
+    app.UseHsts(); // browsers remember to use HTTPS only for this site
+
+app.UseCors("AllowFrontend");
+>>>>>>> Stashed changes
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("AllowFrontend");
@@ -190,7 +272,7 @@ app.UseAuthentication();
 
 // A temporary password must be replaced before anything else: the token says so (TokenService),
 // and every endpoint except "who am I" and "change password" refuses until it is done.
-string[] allowedWithTemporaryPassword = { "/api/auth/me", "/api/auth/change-password" };
+string[] allowedWithTemporaryPassword = { "/api/auth/me", "/api/auth/change-password", "/api/auth/logout" };
 app.Use(async (context, next) =>
 {
     if (context.User.FindFirst(TokenService.MustChangePasswordClaim)?.Value == "true"

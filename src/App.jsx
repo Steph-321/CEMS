@@ -1,5 +1,5 @@
 import { lazy, useEffect, useState } from 'react'
-import { apiFetch, sessionEvent } from './api/client.js'
+import { sessionEvent } from './api/client.js'
 import Login from './pages/auth/login.jsx'
 import ForcedPasswordChange from './pages/auth/ForcedPasswordChange.jsx'
 const AdminDashboard = lazy(() => import('./pages/admin/dashboard.jsx'))
@@ -35,7 +35,7 @@ const StaffScan = lazy(() => import('./pages/staff/scan.jsx'))
 const StaffProfile = lazy(() => import('./pages/staff/profile.jsx'))
 const StaffItemLog = lazy(() => import('./pages/staff/itemLog.jsx'))
 const StaffRepair = lazy(() => import('./pages/staff/staffRepair.jsx'))
-import { clearCurrentUser, getCurrentUser, saveCurrentUser, touchActivity } from './pages/auth/localAuth.js'
+import { clearCurrentUser, getCurrentUser, restoreSession, saveCurrentUser, touchActivity } from './pages/auth/localAuth.js'
 import './App.css'
 
 /** True when a database-backed session exists for the given role (see getCurrentUser). */
@@ -55,6 +55,8 @@ function App() {
   const [fullPath, setPath] = useState(window.location.pathname + window.location.search)
   const path = fullPath.split('?')[0]
   const [, setSessionVersion] = useState(0)
+  // False until the server has said who (if anyone) the session cookie belongs to.
+  const [sessionChecked, setSessionChecked] = useState(false)
 
   useEffect(() => {
     const onPopState = () => setPath(window.location.pathname + window.location.search)
@@ -86,17 +88,11 @@ function App() {
       const onProtectedPage = protectedAreas.some(([prefix]) => window.location.pathname.startsWith(prefix))
       if (onProtectedPage && !getCurrentUser()) window.dispatchEvent(new CustomEvent(sessionEvent, { detail: 'signed-out' }))
     }, 30_000)
-    // Refresh the saved user from the database once per page load (name, department, deactivation, password flag).
-    if (getCurrentUser()) {
-      apiFetch('/auth/me')
-        .then((me) => {
-          const user = getCurrentUser()
-          if (!user) return
-          saveCurrentUser({ ...user, name: me.fullName, username: me.username, email: me.email, role: me.role, department: me.departmentCode || '', mustChangePassword: me.mustChangePassword, profilePhoto: me.profilePhoto })
-          setSessionVersion((version) => version + 1)
-        })
-        .catch(() => {})
-    }
+    // Ask the server who is signed in. Nothing about the user is stored in the browser, so this runs on every page load.
+    restoreSession().finally(() => {
+      setSessionChecked(true)
+      window.dispatchEvent(new Event('cems-staff-data-change')) // Staff screens load their data once the user is known
+    })
     return () => {
       window.removeEventListener('popstate', onPopState)
       window.removeEventListener(sessionEvent, onSession)
@@ -116,6 +112,7 @@ function App() {
 
   // Route guard: every page outside the login page needs a valid database session for its role.
   const area = protectedAreas.find(([prefix]) => path.startsWith(prefix))
+  if (area && !sessionChecked) return null
   if (area && !isLoggedInAs(area[1])) {
     navigate('/login')
     return null

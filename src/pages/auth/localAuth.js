@@ -1,11 +1,15 @@
-// Session helpers. Accounts live in the database; the browser only keeps the signed-in
-// user's details and the API token (see hasValidApiToken).
-import { apiFetch, getApiToken, setApiToken } from '../../api/client.js'
+// Session helpers.
+// The server is the only authority on who is signed in: the login token is in an HttpOnly cookie that
+// JavaScript cannot read, and the signed-in user's details (including their role) are kept only in this
+// module's memory, loaded from GET /api/auth/me. Nothing here can be edited in DevTools to change who you are.
+import { apiFetch, endServerSession } from '../../api/client.js'
 
-const currentUserStorageKey = 'cems-current-user'
-// Shared by every open tab, so activity in one tab keeps the others signed in too.
+// Shared by every open tab, so activity in one tab keeps the others signed in too. Not a secret: it only holds a time.
 const lastActivityStorageKey = 'cems-last-activity'
 export const idleTimeoutMs = 30 * 60 * 1000
+
+/** The signed-in user, from the server. Lives only in memory: a page reload asks the server again. */
+let currentUser = null
 
 /** Records that the signed-in user just did something (App.jsx calls this on clicks, typing, scrolling). */
 export function touchActivity() {
@@ -32,77 +36,88 @@ export async function updateMyProfilePhoto(fileName) {
   return user
 }
 
+/** Keeps the details the server returned for the signed-in user (in memory only). */
 export function saveCurrentUser(account) {
-  const currentUser = {
+  currentUser = {
     id: String(account.id),
     name: String(account.name),
     username: String(account.username),
     email: String(account.email),
     role: String(account.role),
     department: account.role === 'SuperAdmin' ? '' : account.department || '',
-    status: String(account.status),
+    status: String(account.status || 'Active'),
     mustChangePassword: Boolean(account.mustChangePassword),
     profilePhoto: account.profilePhoto || '',
   }
-  localStorage.setItem(currentUserStorageKey, JSON.stringify(currentUser))
   touchActivity()
   return currentUser
 }
 
-/** True when the stored API token exists and has not expired (reads the token's "exp" claim). */
-function hasValidApiToken() {
-  const token = getApiToken()
-  if (!token) return false
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
-    return typeof payload.exp === 'number' && payload.exp * 1000 > Date.now()
-  } catch {
-    return false
-  }
-}
-
+/** The signed-in user, or null. Also ends the session after 30 minutes without any activity. */
 export function getCurrentUser() {
-  const saved = localStorage.getItem(currentUserStorageKey)
-  if (!saved) return null
-
-  // A session counts only if it came from a database login that is still valid.
-  // This also ends sessions left over from the old browser-only demo accounts.
-  // ...and only while the user has been active in the last 30 minutes.
+  if (!currentUser) return null
   const lastActivity = Number(localStorage.getItem(lastActivityStorageKey))
-  if (!hasValidApiToken() || (lastActivity && Date.now() - lastActivity > idleTimeoutMs)) {
+  if (lastActivity && Date.now() - lastActivity > idleTimeoutMs) {
     clearCurrentUser()
     return null
   }
-
-  const account = JSON.parse(saved)
-  const requiredFields = ['id', 'name', 'username', 'email', 'role', 'status']
-  if (!account || typeof account !== 'object' || requiredFields.some((field) => typeof account[field] !== 'string')) {
-    throw new Error('The saved login session is not in the expected format.')
-  }
-  return account
+  return currentUser
 }
 
-/** Called after the user replaces a temporary password: stores the new unrestricted token. */
-export function markPasswordChanged(token) {
-  if (token) setApiToken(token)
+function fromServer(me) {
+  return {
+    id: me.userId,
+    name: me.fullName,
+    username: me.username,
+    email: me.email,
+    role: me.role,
+    department: me.departmentCode || '',
+    mustChangePassword: me.mustChangePassword,
+    profilePhoto: me.profilePhoto,
+  }
+}
+
+/**
+ * Asks the server who is signed in (the cookie is sent automatically). Called once when the app loads,
+ * before any protected page is shown. Returns the user, or null when there is no valid session.
+ */
+export async function restoreSession() {
+  try {
+    return saveCurrentUser(fromServer(await apiFetch('/auth/me')))
+  } catch {
+    currentUser = null
+    return null
+  }
+}
+
+/** Called after the user replaces their password. The server already put a new token in the cookie. */
+export function markPasswordChanged() {
   const user = getCurrentUser()
   if (user) saveCurrentUser({ ...user, mustChangePassword: false })
 }
 
-/** Ends the session and removes every browser copy of database data, so the next user on this browser sees none of it. */
-export function clearCurrentUser() {
+/** Removes every browser copy of CEMS data, so the next person on this browser sees none of it. */
+function clearBrowserData() {
+  currentUser = null
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith('cems-')) localStorage.removeItem(key)
   }
   for (const key of Object.keys(sessionStorage)) {
     if (key.startsWith('cems-')) sessionStorage.removeItem(key)
   }
-  setApiToken(null)
+}
+
+/** Signs out: the server invalidates the token (on every device) and deletes the cookie; local copies are wiped. */
+export function clearCurrentUser() {
+  const wasSignedIn = currentUser !== null
+  clearBrowserData()
+  if (wasSignedIn) endServerSession()
 }
 
 /**
- * Signs in against the database through the API and stores the session token.
- * Throws ApiError (status 401 for a wrong username/password or a deactivated account,
+ * Signs in against the database through the API. The API answers with the user's details and sets the
+ * HttpOnly session cookie; no token ever reaches this code.
+ * Throws ApiError (401 wrong username/password or deactivated, 429 locked after too many wrong passwords,
  * 0 when the API cannot be reached).
  */
 export async function signInWithApi(identifier, password) {
@@ -110,19 +125,8 @@ export async function signInWithApi(identifier, password) {
     method: 'POST',
     body: { usernameOrEmail: identifier, password },
   })
-  clearCurrentUser()
-  setApiToken(result.token)
-  return saveCurrentUser({
-    id: String(result.userId),
-    name: result.fullName,
-    username: result.username,
-    email: result.email,
-    role: result.role,
-    department: result.departmentCode || '',
-    status: 'Active',
-    mustChangePassword: result.mustChangePassword,
-    profilePhoto: result.profilePhoto,
-  })
+  clearBrowserData()
+  return saveCurrentUser(fromServer(result))
 }
 
 /** Same rules as PasswordRules on the server, checked in the browser for a quicker message. Returns '' when fine. */
