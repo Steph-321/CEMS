@@ -44,6 +44,7 @@ function formatTime(value) {
 }
 
 function eventCategory(schedule) {
+  if (schedule.isReport) return 'Maintenance'
   const type = schedule.type.toLowerCase()
   if (type.includes('maint') || type.includes('repair')) return 'Maintenance'
   if (type.includes('inspect')) return 'Inspections'
@@ -69,6 +70,9 @@ function getDepartmentLabel(departmentCode, departments) {
 }
 
 function getScheduleTooltip(schedule) {
+  if (schedule.isReport) {
+    return `${schedule.requestCode}\n${schedule.equipment}\n${schedule.department}${schedule.location ? ` · ${schedule.location}` : ''}\nReported ${formatDate(schedule.date)} at ${formatTime(schedule.start)}\nReported by ${schedule.reportedBy}\nStatus: ${schedule.status}`
+  }
   return `${schedule.title}\n${formatTime(schedule.start)}–${formatTime(schedule.end)}\n${getAssetCode(schedule) || schedule.equipment}\n${schedule.location}`
 }
 
@@ -85,6 +89,7 @@ function scheduleToDraft(schedule) {
     location: schedule.location,
     coordinatorUserId: schedule.assignedToUserId || '',
     description: schedule.description || '',
+    maintenanceRequestId: schedule.maintenanceRequestId || null,
     scope: 'occurrence',
   }
 }
@@ -107,6 +112,7 @@ function newScheduleDraft(date, department = '', coordinatorUserId = '') {
     status: 'Scheduled',
     description: '',
     frequency: 'manual',
+    maintenanceRequestId: null,
   }
 }
 
@@ -233,6 +239,8 @@ function Calendar({ setPath }) {
           schedule.equipment,
           getAssetCode(schedule),
           schedule.location,
+          schedule.requestCode,
+          schedule.reportedBy,
         ].some((value) => value?.toLowerCase().includes(query))
         return matchesCategory && matchesSearch
       })
@@ -365,6 +373,25 @@ function Calendar({ setPath }) {
     setMode('form')
   }
 
+  const startReportSchedule = (report, type) => {
+    const today = dateKey(new Date())
+    setSelectedScheduleId(null)
+    setScheduleDraft(null)
+    setDraft({
+      ...newScheduleDraft(today, report.department, actor?.id || ''),
+      title: `${type === 'Maintenance' ? 'Repair' : 'Inspection'} · ${report.requestCode}`,
+      equipment: report.equipment,
+      type,
+      date: today,
+      location: report.location || '',
+      description: `${report.requestCode}: ${report.description}`,
+      maintenanceRequestId: report.requestId,
+    })
+    setFormError('')
+    setScheduleError('')
+    setMode('form')
+  }
+
   const updateDraft = (field, value) => {
     setDraft((current) => ({ ...current, [field]: value }))
     setFormError('')
@@ -390,6 +417,7 @@ function Calendar({ setPath }) {
   const toScheduleInput = (fields, schedule = null) => ({
     equipmentId: assets.find((asset) => assetLabel(asset) === fields.equipment)?.equipmentId
       ?? (schedule?.equipment === fields.equipment ? schedule.equipmentId : 0),
+    maintenanceRequestId: Number(fields.maintenanceRequestId) || null,
     coordinatorUserId: Number(fields.coordinatorUserId) || 0,
     title: fields.title,
     type: fields.type,
@@ -470,6 +498,30 @@ function Calendar({ setPath }) {
     setSelectedScheduleId(schedule.id)
     setScheduleDraft(scheduleToDraft(schedule))
     setScheduleError('')
+  }
+
+  const openReport = (report) => {
+    setSelectedScheduleId(report.id)
+    setScheduleDraft(null)
+    setScheduleError('')
+  }
+
+  const openEvent = (event) => {
+    if (event.isReport) openReport(event)
+    else openSchedule(event)
+  }
+
+  const openReportSchedule = (report) => {
+    if (report.scheduledScheduleId) {
+      const linkedSchedule = schedules.find((schedule) => schedule.scheduleId === report.scheduledScheduleId)
+      if (linkedSchedule) {
+        openSchedule(linkedSchedule)
+      } else {
+        setScheduleError('The linked appointment could not be loaded. Refresh the calendar and try again.')
+      }
+      return
+    }
+    startReportSchedule(report, 'Inspection')
   }
 
   const saveScheduleDetails = async (event) => {
@@ -778,7 +830,7 @@ function Calendar({ setPath }) {
                               title={getScheduleTooltip(schedule)}
                               aria-label={getScheduleTooltip(schedule)}
                               data-tooltip={getScheduleTooltip(schedule)}
-                              onClick={() => openSchedule(schedule)}
+                              onClick={() => openEvent(schedule)}
                               onDoubleClick={(event) => event.stopPropagation()}
                             >
                               {schedule.title}
@@ -814,7 +866,7 @@ function Calendar({ setPath }) {
                               className={`staff-schedule-week-event ${eventClass(schedule)}`}
                               key={schedule.id}
                               title={getScheduleTooltip(schedule)}
-                              onClick={() => openSchedule(schedule)}
+                              onClick={() => openEvent(schedule)}
                             >
                               <strong>{schedule.title}</strong>
                               <span>{formatTime(schedule.start)}</span>
@@ -840,7 +892,7 @@ function Calendar({ setPath }) {
                           key={schedule.id}
                           schedule={schedule}
                           departmentLabel={getDepartmentLabel(schedule.department, departments)}
-                          onClick={() => openSchedule(schedule)}
+                          onClick={() => openEvent(schedule)}
                         />
                       ))}
                     </section>
@@ -859,7 +911,7 @@ function Calendar({ setPath }) {
                   key={schedule.id}
                   schedule={schedule}
                   departmentLabel={getDepartmentLabel(schedule.department, departments)}
-                  onClick={() => openSchedule(schedule)}
+                  onClick={() => openEvent(schedule)}
                 />
               )) : (
                 <div className="staff-schedule-empty">
@@ -875,7 +927,7 @@ function Calendar({ setPath }) {
             </aside>
           </div>
 
-          {selectedSchedule && scheduleDraft && createPortal(
+          {selectedSchedule && (scheduleDraft || selectedSchedule.isReport) && createPortal(
             <div className="staff-schedule-drawer-scrim" role="presentation" onMouseDown={(event) => {
               if (event.target === event.currentTarget) {
                 setSelectedScheduleId(null)
@@ -897,25 +949,78 @@ function Calendar({ setPath }) {
                 </div>
                 <h2 id="staff-schedule-drawer-title">{selectedSchedule.title}</h2>
                 <p className="staff-schedule-drawer-equipment">{selectedSchedule.equipment}</p>
-                <dl className="staff-schedule-drawer-details">
-                  <div><dt>Time</dt><dd>{formatTime(selectedSchedule.start)}–{formatTime(selectedSchedule.end)}</dd></div>
-                  <div><dt>Room</dt><dd>{selectedSchedule.location}</dd></div>
-                  <div className="staff-schedule-drawer-detail-wide"><dt>Department</dt><dd>{selectedDepartment}</dd></div>
-                  <div className="staff-schedule-drawer-detail-wide"><dt>Coordinator</dt><dd>{selectedSchedule.coordinator || 'Not specified'}</dd></div>
-                </dl>
-                {selectedSchedule.description && <p className="staff-schedule-drawer-description">{selectedSchedule.description}</p>}
-                {selectedSchedule.isInspection && (
-                  <InspectionResultPanel
-                    key={selectedSchedule.id}
-                    schedule={selectedSchedule}
-                    canRecord={canRecordSelectedResult}
-                    onRecorded={afterResultRecorded}
-                    onViewResult={viewInspectionResult}
-                  />
-                )}
-                <form className="staff-schedule-drawer-form" onSubmit={saveScheduleDetails}>
+                {selectedSchedule.isReport ? (
+                  <>
+                    <dl className="staff-schedule-drawer-details">
+                      <div><dt>Reported</dt><dd>{formatDate(selectedSchedule.date, { month: 'long', day: 'numeric', year: 'numeric' })} at {formatTime(selectedSchedule.start)}</dd></div>
+                      <div><dt>Reported by</dt><dd>{selectedSchedule.reportedBy}</dd></div>
+                      <div><dt>Status</dt><dd>{selectedSchedule.status}</dd></div>
+                      <div><dt>Issue</dt><dd>{selectedSchedule.issueCategory} · {selectedSchedule.severity}</dd></div>
+                      <div><dt>Room</dt><dd>{selectedSchedule.location || 'Not recorded'}</dd></div>
+                      <div className="staff-schedule-drawer-detail-wide"><dt>Department</dt><dd>{selectedDepartment}</dd></div>
+                    </dl>
+                    <p className="staff-schedule-drawer-description">{selectedSchedule.description}</p>
+                    {selectedSchedule.scheduledDate && (
+                      <p className="staff-schedule-drawer-description">
+                        {selectedSchedule.scheduledType === 'Maintenance' ? 'Repair' : selectedSchedule.scheduledType} scheduled for{' '}
+                        {formatDate(selectedSchedule.scheduledDate, { month: 'long', day: 'numeric', year: 'numeric' })}
+                        {selectedSchedule.scheduledStart ? ` at ${formatTime(selectedSchedule.scheduledStart)}` : ''}
+                        {selectedSchedule.scheduledStatus ? ` · ${selectedSchedule.scheduledStatus}` : ''}
+                      </p>
+                    )}
+                    {selectedSchedule.scheduleNotes && (
+                      <p className="staff-schedule-drawer-description">{selectedSchedule.scheduleNotes}</p>
+                    )}
+                    {scheduleError && <p className="staff-schedule-form-error" role="alert">{scheduleError}</p>}
+                    {['admin', 'superadmin'].includes(role)
+                      && !['Completed', 'Unserviceable', 'Cancelled'].includes(selectedSchedule.status)
+                      && (selectedSchedule.scheduledScheduleId ? (
+                        <button type="button" className="staff-schedule-submit-button" onClick={() => openReportSchedule(selectedSchedule)}>
+                          Update scheduled {selectedSchedule.scheduledType === 'Maintenance' ? 'repair' : 'inspection'}
+                        </button>
+                      ) : (
+                        <div className="staff-schedule-time-fields">
+                          <button type="button" className="staff-schedule-submit-button" onClick={() => startReportSchedule(selectedSchedule, 'Inspection')}>
+                            Schedule Inspection
+                          </button>
+                          <button type="button" className="staff-schedule-submit-button" onClick={() => startReportSchedule(selectedSchedule, 'Maintenance')}>
+                            Schedule Repair
+                          </button>
+                        </div>
+                      ))}
+                    <button type="button" className="staff-schedule-view-asset" onClick={() => viewScheduleAsset(selectedSchedule)}>
+                      View Equipment <span aria-hidden="true">→</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <dl className="staff-schedule-drawer-details">
+                      <div><dt>Time</dt><dd>{formatTime(selectedSchedule.start)}–{formatTime(selectedSchedule.end)}</dd></div>
+                      <div><dt>Room</dt><dd>{selectedSchedule.location}</dd></div>
+                      <div className="staff-schedule-drawer-detail-wide"><dt>Department</dt><dd>{selectedDepartment}</dd></div>
+                      <div className="staff-schedule-drawer-detail-wide"><dt>Coordinator</dt><dd>{selectedSchedule.coordinator || 'Not specified'}</dd></div>
+                    </dl>
+                    {selectedSchedule.description && <p className="staff-schedule-drawer-description">{selectedSchedule.description}</p>}
+                    {selectedSchedule.isInspection && (
+                      <InspectionResultPanel
+                        key={selectedSchedule.id}
+                        schedule={selectedSchedule}
+                        canRecord={canRecordSelectedResult}
+                        onRecorded={afterResultRecorded}
+                        onViewResult={viewInspectionResult}
+                      />
+                    )}
+                    <form className="staff-schedule-drawer-form" onSubmit={saveScheduleDetails}>
                   <label>Title
                     <input value={scheduleDraft.title} onChange={(event) => updateScheduleDraft('title', event.target.value)} disabled={!canEditSelected} required />
+                  </label>
+                  <label>Schedule type
+                    <select value={scheduleDraft.type} onChange={(event) => updateScheduleDraft('type', event.target.value)} disabled={!canEditSelected}>
+                      {(selectedSchedule.maintenanceRequestId
+                        ? [['Inspection', 'Inspection'], ['Maintenance', 'Repair']]
+                        : [['Inspection appointment', 'Inspection appointment'], ['Equipment session', 'Equipment session'], ['Maintenance', 'Maintenance'], ['Inspection', 'Inspection'], ['Appointment', 'Appointment']]
+                      ).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
                   </label>
                   <label>Equipment
                     <select value={scheduleDraft.equipment} onChange={(event) => updateScheduleDraft('equipment', event.target.value)} disabled={!canEditSelected} required>
@@ -952,6 +1057,9 @@ function Calendar({ setPath }) {
                     <select value={scheduleDraft.location} onChange={(event) => updateScheduleDraft('location', event.target.value)} disabled={!canEditSelected}>
                       {withCurrent(locationOptions, scheduleDraft.location).map((lab) => <option value={lab} key={lab}>{lab}</option>)}
                     </select>
+                  </label>
+                  <label className="staff-schedule-description">Notes
+                    <textarea value={scheduleDraft.description} onChange={(event) => updateScheduleDraft('description', event.target.value)} disabled={!canEditSelected} rows="3" />
                   </label>
                   <label>Participant / coordinator
                     <select value={scheduleDraft.coordinatorUserId} onChange={(event) => updateScheduleDraft('coordinatorUserId', event.target.value)} disabled={!canEditSelected} required>
@@ -993,6 +1101,8 @@ function Calendar({ setPath }) {
                     View Equipment <span aria-hidden="true">→</span>
                   </button>
                 </form>
+                  </>
+                )}
               </aside>
             </div>,
             document.body,
@@ -1006,7 +1116,7 @@ function Calendar({ setPath }) {
         }}>
           <section className="staff-schedule-form-page" role="dialog" aria-modal="true" aria-labelledby="staff-schedule-form-title">
           <button type="button" className="staff-schedule-back" onClick={() => setConfirmDiscard(true)}>‹ <span>Calendar</span></button>
-          <div className="staff-schedule-form-heading"><span>DRAFT</span><h1 id="staff-schedule-form-title">Create Schedule</h1><p>Plan an equipment session, inspection, or maintenance appointment.</p></div>
+          <div className="staff-schedule-form-heading"><span>DRAFT</span><h1 id="staff-schedule-form-title">{draft.maintenanceRequestId ? 'Schedule Reported Equipment' : 'Create Schedule'}</h1><p>{draft.maintenanceRequestId ? 'Set the date and details for this reported item.' : 'Plan an equipment session, inspection, or maintenance appointment.'}</p></div>
           <form className="staff-schedule-form" onSubmit={saveSchedule}>
             <label>Title *<input value={draft.title} onChange={(event) => updateDraft('title', event.target.value)} placeholder="e.g. Projector inspection" required /></label>
             <label>Schedule type
@@ -1014,14 +1124,23 @@ function Calendar({ setPath }) {
                 updateDraft('type', event.target.value)
                 if (!event.target.value.toLowerCase().includes('inspect')) updateDraft('frequency', 'manual')
               }}>
-                <option>Inspection appointment</option>
-                {(role === 'admin' || role === 'superadmin') && <option>Equipment session</option>}
-                {(role === 'admin' || role === 'superadmin') && <option>Maintenance</option>}
-                <option>Inspection</option>
-                {(role === 'admin' || role === 'superadmin') && <option>Appointment</option>}
+                {draft.maintenanceRequestId ? (
+                  <>
+                    <option value="Inspection">Inspection</option>
+                    <option value="Maintenance">Repair</option>
+                  </>
+                ) : (
+                  <>
+                    <option>Inspection appointment</option>
+                    {(role === 'admin' || role === 'superadmin') && <option>Equipment session</option>}
+                    {(role === 'admin' || role === 'superadmin') && <option>Maintenance</option>}
+                    <option>Inspection</option>
+                    {(role === 'admin' || role === 'superadmin') && <option>Appointment</option>}
+                  </>
+                )}
               </select>
             </label>
-            {isInspectionSchedule(draft) && (
+            {isInspectionSchedule(draft) && !draft.maintenanceRequestId && (
               <label>Schedule frequency
                 <select
                   value={draft.frequency}
@@ -1035,13 +1154,13 @@ function Calendar({ setPath }) {
               </label>
             )}
             <label>Equipment *
-              <select value={draft.equipment} onChange={(event) => updateDraftEquipment(event.target.value)} required>
+              <select value={draft.equipment} onChange={(event) => updateDraftEquipment(event.target.value)} disabled={Boolean(draft.maintenanceRequestId)} required>
                 <option value="">{assets.length ? 'Select equipment' : 'No equipment found'}</option>
                 {equipmentOptions.map((equipment) => <option key={equipment} value={equipment}>{equipment}</option>)}
               </select>
             </label>
             <label>Department *
-              <select value={draft.department} onChange={(event) => updateDraft('department', event.target.value)} disabled={role !== 'superadmin'} required>
+              <select value={draft.department} onChange={(event) => updateDraft('department', event.target.value)} disabled={Boolean(draft.maintenanceRequestId) || role !== 'superadmin'} required>
                 <option value="">Select department</option>
                 {activeDepartments.map(({ code, name }) => <option key={code} value={code}>{code} — {name}</option>)}
               </select>
@@ -1083,7 +1202,7 @@ function Calendar({ setPath }) {
             {(formError || lookupError) && <p className="staff-schedule-form-error" role="alert">{formError || lookupError}</p>}
             <div className="staff-schedule-form-actions">
               <button type="button" className="staff-schedule-cancel-button" onClick={() => setConfirmDiscard(true)}>Cancel</button>
-              <button type="submit" className="staff-schedule-submit-button">Create Schedule</button>
+              <button type="submit" className="staff-schedule-submit-button">{draft.maintenanceRequestId ? 'Save schedule' : 'Create Schedule'}</button>
             </div>
           </form>
           </section>
@@ -1206,11 +1325,12 @@ function Calendar({ setPath }) {
 function ScheduleCard({ schedule, departmentLabel, onClick }) {
   return (
     <button type="button" className={`staff-schedule-event-card ${eventClass(schedule)}`} onClick={onClick}>
-      <span className="staff-schedule-event-time">{formatTime(schedule.start)}–{formatTime(schedule.end)}</span>
+      <span className="staff-schedule-event-time">{schedule.isReport ? `Reported ${formatTime(schedule.start)}` : `${formatTime(schedule.start)}–${formatTime(schedule.end)}`}</span>
       <span className="staff-schedule-event-content">
         <strong>{schedule.title}</strong>
-        <small>{schedule.equipment} · {schedule.location}</small>
+        <small>{schedule.equipment}{schedule.location ? ` · ${schedule.location}` : ''}</small>
         <small>Department: {departmentLabel}</small>
+        {schedule.isReport && <small>Reported by: {schedule.reportedBy}</small>}
         <span className="staff-schedule-event-tags"><span>{schedule.type}</span><span>{schedule.status}</span></span>
       </span>
       <span className="staff-schedule-event-arrow" aria-hidden="true">›</span>

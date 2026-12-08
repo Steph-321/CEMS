@@ -4,6 +4,7 @@ namespace cems_api.Models
     {
         public int ScheduleId { get; set; }
         public int EquipmentId { get; set; }
+        public int? MaintenanceRequestId { get; set; }
         /// <summary>Staff member coordinating the schedule.</summary>
         public int StaffUserId { get; set; }
         public string? Location { get; set; }

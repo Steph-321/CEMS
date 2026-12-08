@@ -468,11 +468,19 @@ namespace cems_api.Data
 
                 e.HasIndex(s => s.EquipmentId);
                 e.HasIndex(s => s.ScheduleDate);
+                e.HasIndex(s => s.MaintenanceRequestId)
+                 .IsUnique()
+                 .HasFilter("[MaintenanceRequestId] IS NOT NULL AND [IsArchived] = 0 AND [ScheduleStatus] <> 'Cancelled'");
 
                 e.HasOne<Equipment>()
                  .WithMany()
                  .HasForeignKey(s => s.EquipmentId)
                  .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne<MaintenanceRequest>()
+                 .WithMany()
+                 .HasForeignKey(s => s.MaintenanceRequestId)
+                 .OnDelete(DeleteBehavior.NoAction);
 
                 e.HasOne<Users>()
                  .WithMany()

@@ -120,6 +120,27 @@ using email verification with `dotnet run --project cems-api -- database-update`
 Keep the Data Protection key ring persistent and private; changing a user's
 email clears its `EmailVerifiedAt` timestamp.
 
+## Maintenance reports on the calendar
+
+`POST /api/maintenance` saves each report with its UTC `submittedAt` timestamp
+and initial `requestStatus` of `Unassigned`. `GET /api/maintenance` includes
+the report's linked schedule fields when one exists. Results are scoped to the
+caller's department; Super Admins can see all departments.
+
+The shared Admin and Super Admin calendar displays a report marker on its
+submission date. An Administrator can create an Inspection or Repair schedule
+from that marker. The appointment is stored in `EquipmentSchedule` and linked
+to the report through `maintenanceRequestId`; the report marker remains on the
+calendar, and the linked appointment appears on its scheduled date. Use
+`POST /api/equipmentschedule` to create the linked appointment, then
+`PUT /api/equipmentschedule/{id}` to reschedule or edit its notes. The new
+`EquipmentReportScheduleLink` migration must be applied before using this flow:
+
+```powershell
+dotnet run --project .\cems-api -- database-update
+dotnet run --project .\cems-api
+```
+
 ## Authorization and endpoints
 
 1. Sign in to CEMS as a Super Admin, open **Departments → Settings**, then use

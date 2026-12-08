@@ -68,6 +68,13 @@ namespace cems_api.DTOs
         public string RequestStatus { get; set; } = string.Empty;
         public DateTime SubmittedAt { get; set; }
         public DateTime? ClosedAt { get; set; }
+        public int? ScheduledScheduleId { get; set; }
+        public DateOnly? ScheduledDate { get; set; }
+        public TimeOnly? ScheduledStart { get; set; }
+        public TimeOnly? ScheduledEnd { get; set; }
+        public string? ScheduledType { get; set; }
+        public string? ScheduledStatus { get; set; }
+        public string? ScheduleNotes { get; set; }
         public int? ReporterUserId { get; set; }
         public string? ReportedBy { get; set; }
         public int? AssignedStaffUserId { get; set; }

@@ -443,6 +443,9 @@ namespace cems_api.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int?>("MaintenanceRequestId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("OccurrenceCount")
                         .HasColumnType("int");
 
@@ -486,6 +489,10 @@ namespace cems_api.Migrations
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("EquipmentId");
+
+                    b.HasIndex("MaintenanceRequestId")
+                        .IsUnique()
+                        .HasFilter("[MaintenanceRequestId] IS NOT NULL AND [IsArchived] = 0 AND [ScheduleStatus] <> 'Cancelled'");
 
                     b.HasIndex("ScheduleDate");
 
@@ -1300,6 +1307,11 @@ namespace cems_api.Migrations
                         .HasForeignKey("EquipmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("cems_api.Models.MaintenanceRequest", null)
+                        .WithMany()
+                        .HasForeignKey("MaintenanceRequestId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("cems_api.Models.Users", null)
                         .WithMany()

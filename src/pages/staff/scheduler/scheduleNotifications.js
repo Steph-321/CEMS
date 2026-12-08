@@ -1,4 +1,5 @@
 import { apiFetch } from '../../../api/client.js'
+import { dateKey } from './scheduleDateUtils.js'
 
 // Browser copy of the database schedules (new key so old browser-only demo schedules are ignored).
 export const scheduleStorageKey = 'cems-schedules-cache'
@@ -13,7 +14,7 @@ function dispatchStorageEvent(eventName, detail) {
   window.dispatchEvent(new CustomEvent(eventName, { detail }))
 }
 
-// Schedules live in the database (GET /api/equipmentschedule, already limited to the caller's department).
+// Schedules and scoped maintenance reports live in the database; the calendar keeps their last combined copy.
 // readScheduleList returns the last copy loaded, so pages can render at once; loadScheduleList refreshes it.
 export function readScheduleList(includeArchived = false) {
   const saved = localStorage.getItem(scheduleStorageKey)
@@ -23,9 +24,50 @@ export function readScheduleList(includeArchived = false) {
 }
 
 export async function loadScheduleList() {
-  const schedules = await apiFetch('/equipmentschedule')
-  persistScheduleList(schedules)
-  return schedules
+  const [schedules, requests] = await Promise.all([
+    apiFetch('/equipmentschedule'),
+    apiFetch('/maintenance'),
+  ])
+  const reportedEvents = requests.map((request) => {
+    const reportedAt = new Date(request.submittedAt)
+    if (Number.isNaN(reportedAt.getTime())) {
+      throw new Error(`Report ${request.requestCode} has an invalid submission date.`)
+    }
+    const start = `${String(reportedAt.getHours()).padStart(2, '0')}:${String(reportedAt.getMinutes()).padStart(2, '0')}`
+    return {
+      id: `REP-${String(request.requestId).padStart(4, '0')}`,
+      isReport: true,
+      requestId: request.requestId,
+      requestCode: request.requestCode,
+      title: `Reported · ${request.equipmentName}`,
+      equipmentId: request.equipmentId,
+      equipment: `${request.equipmentName} · ${request.assetCode}`,
+      department: request.departmentCode,
+      type: 'Maintenance report',
+      status: request.requestStatus,
+      date: dateKey(reportedAt),
+      start,
+      end: start,
+      location: request.location || '',
+      coordinator: '',
+      description: request.description || '',
+      reportedAt: request.submittedAt,
+      reportedBy: request.reportedBy || 'Unknown',
+      issueCategory: request.issueCategory,
+      severity: request.severity,
+      scheduledScheduleId: request.scheduledScheduleId,
+      scheduledDate: request.scheduledDate,
+      scheduledStart: request.scheduledStart,
+      scheduledEnd: request.scheduledEnd,
+      scheduledType: request.scheduledType,
+      scheduledStatus: request.scheduledStatus,
+      scheduleNotes: request.scheduleNotes,
+      archived: false,
+    }
+  })
+  const events = [...schedules, ...reportedEvents]
+  persistScheduleList(events)
+  return events
 }
 
 export function persistScheduleList(schedules, dispatch = true) {

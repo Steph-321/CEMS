@@ -55,6 +55,27 @@ namespace cems_api.Controllers
             if (extraDates.Count > 0 && (isStaff || !input.Type.Contains("Inspection")))
                 return Fail(403, "Only administrators can create quarterly inspection series.");
             if (extraDates.Count > 11) return Fail(400, "A series can have at most 12 occurrences.");
+            if (input.MaintenanceRequestId is not null)
+            {
+                if (caller.Role != Roles.Administrator && caller.Role != Roles.SuperAdmin)
+                    return Fail(403, "Only administrators can schedule work for a maintenance report.");
+                if (extraDates.Count > 0) return Fail(400, "A maintenance report schedule cannot be a series.");
+                if (input.Type != "Inspection" && input.Type != "Maintenance")
+                    return Fail(400, "Choose Inspection or Maintenance for a reported-equipment schedule.");
+
+                var request = await Db.MaintenanceRequests
+                    .Include(r => r.Equipment)
+                    .FirstOrDefaultAsync(r => r.RequestId == input.MaintenanceRequestId);
+                if (request is null || request.Equipment is null || !caller.CanAccessDepartment(request.Equipment.DepartmentId))
+                    return Fail(404, "Maintenance request not found.");
+                if (request.EquipmentId != input.EquipmentId)
+                    return Fail(400, "The schedule equipment must match the reported equipment.");
+                if (request.RequestStatus is "Completed" or "Unserviceable" or "Cancelled")
+                    return Fail(409, "A closed maintenance request cannot be scheduled.");
+                if (await Db.EquipmentSchedules.AnyAsync(s => s.MaintenanceRequestId == request.RequestId
+                    && !s.IsArchived && s.ScheduleStatus != "Cancelled"))
+                    return Fail(409, "This report already has an active schedule. Update that schedule instead.");
+            }
 
             var (fields, error) = await ValidateAsync(input, caller);
             if (error is not null) return error;
@@ -71,6 +92,7 @@ namespace cems_api.Controllers
             var created = dates.Select((date, index) => new EquipmentSchedule
             {
                 EquipmentId = input.EquipmentId,
+                MaintenanceRequestId = input.MaintenanceRequestId,
                 StaffUserId = input.CoordinatorUserId,
                 Title = input.Title.Trim(),
                 ScheduleType = input.Type,
@@ -103,6 +125,18 @@ namespace cems_api.Controllers
             var schedule = await FindEditableAsync(id, caller, creatorOnly: false);
             if (schedule is null) return Fail(404, "Schedule not found, or you cannot edit it.");
             if (caller.Role == Roles.Staff && !input.Type.Contains("Inspection")) return Fail(403, "Staff can schedule inspections only.");
+            if (schedule.MaintenanceRequestId is not null)
+            {
+                if (input.EquipmentId != schedule.EquipmentId)
+                    return Fail(400, "The schedule equipment must match the reported equipment.");
+                if (input.Type != "Inspection" && input.Type != "Maintenance")
+                    return Fail(400, "Choose Inspection or Maintenance for a reported-equipment schedule.");
+                if (!schedule.IsArchived && (input.Status ?? schedule.ScheduleStatus) != "Cancelled"
+                    && await Db.EquipmentSchedules.AnyAsync(s => s.ScheduleId != id
+                        && s.MaintenanceRequestId == schedule.MaintenanceRequestId
+                        && !s.IsArchived && s.ScheduleStatus != "Cancelled"))
+                    return Fail(409, "This report already has another active schedule.");
+            }
             if (input.Status is not null && !Statuses.Contains(input.Status)) return Fail(400, "Choose a valid status.");
             if (await Db.Inspections.AnyAsync(i => i.ScheduleId == id))
                 return Fail(409, "This inspection already has a recorded result, so it can no longer be changed.");
@@ -173,6 +207,11 @@ namespace cems_api.Controllers
 
             var schedule = await FindEditableAsync(id, caller, creatorOnly: false);
             if (schedule is null) return Fail(404, "Schedule not found.");
+            if (schedule.MaintenanceRequestId is not null
+                && await Db.EquipmentSchedules.AnyAsync(s => s.ScheduleId != id
+                    && s.MaintenanceRequestId == schedule.MaintenanceRequestId
+                    && !s.IsArchived && s.ScheduleStatus != "Cancelled"))
+                return Fail(409, "This report already has another active schedule.");
             schedule.IsArchived = false;
             schedule.ArchivedAt = null;
             await Db.SaveChangesAsync();
@@ -274,6 +313,7 @@ namespace cems_api.Controllers
             {
                 id = $"SCH-{s.ScheduleId:000}",
                 scheduleId = s.ScheduleId,
+                maintenanceRequestId = s.MaintenanceRequestId,
                 title = s.Title,
                 equipmentId = s.EquipmentId,
                 equipment = $"{row.EquipmentName} · {row.AssetCode}",

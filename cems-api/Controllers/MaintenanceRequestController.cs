@@ -462,6 +462,27 @@ namespace cems_api.Controllers
             RequestStatus = r.RequestStatus,
             SubmittedAt = r.SubmittedAt,
             ClosedAt = r.ClosedAt,
+            ScheduledScheduleId = Db.EquipmentSchedules
+                .Where(s => s.MaintenanceRequestId == r.RequestId && !s.IsArchived && s.ScheduleStatus != "Cancelled")
+                .Select(s => (int?)s.ScheduleId).FirstOrDefault(),
+            ScheduledDate = Db.EquipmentSchedules
+                .Where(s => s.MaintenanceRequestId == r.RequestId && !s.IsArchived && s.ScheduleStatus != "Cancelled")
+                .Select(s => (DateOnly?)s.ScheduleDate).FirstOrDefault(),
+            ScheduledStart = Db.EquipmentSchedules
+                .Where(s => s.MaintenanceRequestId == r.RequestId && !s.IsArchived && s.ScheduleStatus != "Cancelled")
+                .Select(s => (TimeOnly?)s.StartTime).FirstOrDefault(),
+            ScheduledEnd = Db.EquipmentSchedules
+                .Where(s => s.MaintenanceRequestId == r.RequestId && !s.IsArchived && s.ScheduleStatus != "Cancelled")
+                .Select(s => (TimeOnly?)s.EndTime).FirstOrDefault(),
+            ScheduledType = Db.EquipmentSchedules
+                .Where(s => s.MaintenanceRequestId == r.RequestId && !s.IsArchived && s.ScheduleStatus != "Cancelled")
+                .Select(s => s.ScheduleType).FirstOrDefault(),
+            ScheduledStatus = Db.EquipmentSchedules
+                .Where(s => s.MaintenanceRequestId == r.RequestId && !s.IsArchived && s.ScheduleStatus != "Cancelled")
+                .Select(s => s.ScheduleStatus).FirstOrDefault(),
+            ScheduleNotes = Db.EquipmentSchedules
+                .Where(s => s.MaintenanceRequestId == r.RequestId && !s.IsArchived && s.ScheduleStatus != "Cancelled")
+                .Select(s => s.Description).FirstOrDefault(),
             ReporterUserId = r.ReporterUserId,
             ReportedBy = Db.Users.Where(u => u.UserId == r.ReporterUserId).Select(u => u.FullName).FirstOrDefault(),
             AssignedStaffUserId = Db.MaintenanceAssignments

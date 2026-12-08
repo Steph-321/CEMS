@@ -7,6 +7,7 @@ namespace cems_api.DTOs
     {
         [Range(1, int.MaxValue, ErrorMessage = "Select the equipment.")]
         public int EquipmentId { get; set; }
+        public int? MaintenanceRequestId { get; set; }
         [Range(1, int.MaxValue, ErrorMessage = "Select a coordinator.")]
         public int CoordinatorUserId { get; set; }
         [Required, MaxLength(150)] public string Title { get; set; } = string.Empty;
