@@ -993,8 +993,11 @@ namespace cems_api.Migrations
                     b.Property<int>("SendCount")
                         .HasColumnType("int");
 
-                    b.Property<int>("UserId")
+                    b.Property<int?>("UserId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
@@ -1004,7 +1007,8 @@ namespace cems_api.Migrations
                         .IsUnique();
 
                     b.HasIndex("UserId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[UserId] IS NOT NULL");
 
                     b.ToTable("PendingEmailVerification", null, t =>
                         {
@@ -1469,8 +1473,7 @@ namespace cems_api.Migrations
                     b.HasOne("cems_api.Models.Users", null)
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("cems_api.Models.RetirementAssessment", b =>

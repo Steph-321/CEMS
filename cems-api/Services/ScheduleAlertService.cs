@@ -33,7 +33,10 @@ namespace cems_api.Services
         public static async Task RunOnceAsync(CemsDbContext db, DateTime now, CancellationToken cancellationToken = default)
         {
             var today = DateOnly.FromDateTime(now);
-            var reminderDays = (await db.SystemSettings.AsNoTracking().Select(s => (int?)s.InspectionReminderDays).FirstOrDefaultAsync(cancellationToken)) ?? 7;
+            var reminderDays = (await db.SystemSettings.AsNoTracking()
+                .Where(settings => settings.SettingsId == 1)
+                .Select(settings => (int?)settings.InspectionReminderDays)
+                .FirstOrDefaultAsync(cancellationToken)) ?? 7;
             var horizon = today.AddDays(reminderDays + 1);
             var schedules = await db.EquipmentSchedules
                 .Where(s => !s.IsArchived && !Finished.Contains(s.ScheduleStatus) && s.ScheduleDate <= horizon)

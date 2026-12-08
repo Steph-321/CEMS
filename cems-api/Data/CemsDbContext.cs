@@ -632,16 +632,20 @@ namespace cems_api.Data
                 e.Property(verification => verification.Email).IsRequired().HasMaxLength(150);
                 e.Property(verification => verification.ProtectedOtp).IsRequired().HasMaxLength(500);
                 e.Property(verification => verification.ExpiresAt).IsRequired();
+                e.Property(verification => verification.VerifiedAt);
                 e.Property(verification => verification.CreatedAt).IsRequired();
                 e.Property(verification => verification.LastSentAt).IsRequired();
                 e.Property(verification => verification.SendCount).IsRequired();
                 e.Property(verification => verification.FailedAttempts).IsRequired();
                 e.HasIndex(verification => verification.Email).IsUnique();
-                e.HasIndex(verification => verification.UserId).IsUnique();
+                e.HasIndex(verification => verification.UserId)
+                    .IsUnique()
+                    .HasFilter("[UserId] IS NOT NULL");
                 e.HasIndex(verification => verification.CreatedByUserId);
                 e.HasOne<Users>()
                     .WithMany()
                     .HasForeignKey(verification => verification.UserId)
+                    .IsRequired(false)
                     .OnDelete(DeleteBehavior.Restrict);
                 e.HasOne<Users>()
                     .WithMany()
