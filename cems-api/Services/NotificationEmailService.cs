@@ -37,7 +37,7 @@ namespace cems_api.Services
             } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
 
-        private static async Task RunOnceAsync(CemsDbContext db, IGoogleEmailService email, CancellationToken cancellationToken)
+        private async Task RunOnceAsync(CemsDbContext db, IGoogleEmailService email, CancellationToken cancellationToken)
         {
             var since = DateTime.UtcNow - MaxAge;
             var pending = await db.Notifications

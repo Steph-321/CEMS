@@ -220,20 +220,14 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-<<<<<<< Updated upstream
-// Database migrations are intentionally not run automatically.
-// The API connects to the existing database without creating or altering objects.
-=======
-// Keep the database in sync with the checked-in EF migrations: always in Development, and on a hosted
-// server only when Database__MigrateOnStartup=true is set (so the hosted database is updated by the
-// server itself, without pointing EF tools on a laptop at it).
-if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+// Migrations are not run automatically on laptops (run `dotnet ef database update` yourself).
+// A hosted server opts in with Database__MigrateOnStartup=true (see DEPLOYMENT.md).
+if (builder.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     await using var migrationScope = app.Services.CreateAsyncScope();
     var db = migrationScope.ServiceProvider.GetRequiredService<CemsDbContext>();
     await db.Database.MigrateAsync();
 }
->>>>>>> Stashed changes
 
 // ── Middleware ────────────────────────────────────────────
 app.UseExceptionHandler();
@@ -244,8 +238,6 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-<<<<<<< Updated upstream
-=======
 // Security headers on every API response:
 // nosniff stops browsers guessing file types (an uploaded "photo" can never run as a script);
 // DENY stops other sites framing CEMS (click-jacking); no-referrer keeps CEMS addresses out of other sites' logs;
@@ -263,8 +255,6 @@ app.Use(async (context, next) =>
 if (!app.Environment.IsDevelopment())
     app.UseHsts(); // browsers remember to use HTTPS only for this site
 
-app.UseCors("AllowFrontend");
->>>>>>> Stashed changes
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("AllowFrontend");
