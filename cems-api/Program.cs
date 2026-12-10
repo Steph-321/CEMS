@@ -102,6 +102,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 if (user is null
                     || user.AccountStatus != "Active"
                     || user.Department is { IsActive: false } or { IsArchived: true }
+                    || (user.MustChangePassword &&
+                        (!user.TemporaryPasswordExpiresAtUtc.HasValue ||
+                         user.TemporaryPasswordExpiresAtUtc.Value <= DateTime.UtcNow))
                     || user.Role?.RoleName != principal.FindFirstValue(ClaimTypes.Role)
                     || user.TokenVersion.ToString() != principal.FindFirstValue(TokenService.TokenVersionClaim))
                 {
@@ -156,6 +159,26 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true,
             }));
+    options.AddPolicy("password-reset-start", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            }));
+    options.AddPolicy("password-reset-verify", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(10),
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            }));
 });
 
 // ── Google OAuth and API clients ───────────────────────────
@@ -187,6 +210,7 @@ builder.Services.AddScoped<GoogleAuthorizationCodeFlow>(services =>
 
 // ── Services ──────────────────────────────────────────────
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddScoped<IGoogleOAuthService, GoogleOAuthService>();
 builder.Services.AddScoped<IGoogleOAuthStateStore, GoogleOAuthStateStore>();
 builder.Services.AddScoped<IGoogleEmailService, GoogleEmailService>();

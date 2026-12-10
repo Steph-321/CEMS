@@ -958,7 +958,62 @@ namespace cems_api.Migrations
 
                     b.ToTable("Notification", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Notification_Type", "[NotificationType] IN ('Maintenance','Warranty','Audit','Inspection','Schedule','System')");
+                            t.HasCheckConstraint("CK_Notification_Type", "[NotificationType] IN ('Maintenance','Warranty','Audit','Inspection','Schedule','System','PasswordReset')");
+                        });
+                });
+
+            modelBuilder.Entity("cems_api.Models.PasswordResetRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OtpExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OtpHash")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("VerifiedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Email", "CreatedAtUtc");
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("PasswordResetRequest", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PasswordResetRequest_FailedAttempts", "[FailedAttempts] BETWEEN 0 AND 5");
+
+                            t.HasCheckConstraint("CK_PasswordResetRequest_Status", "[Status] IN ('AwaitingOtp','Pending','Completed','Expired','Superseded')");
                         });
                 });
 
@@ -1232,6 +1287,9 @@ namespace cems_api.Migrations
                     b.Property<int>("RoleId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("TemporaryPasswordExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("TokenVersion")
                         .HasColumnType("int");
 
@@ -1472,6 +1530,14 @@ namespace cems_api.Migrations
                         .WithMany()
                         .HasForeignKey("ScheduleId")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("cems_api.Models.PasswordResetRequest", b =>
+                {
+                    b.HasOne("cems_api.Models.Users", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("cems_api.Models.PendingEmailVerification", b =>

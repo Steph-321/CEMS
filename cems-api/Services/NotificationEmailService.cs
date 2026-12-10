@@ -44,6 +44,7 @@ namespace cems_api.Services
                 .Where(n => n.EmailedAt == null && n.CreatedAt >= since && n.RecipientUserId != null && (
                     n.NotificationType == "Maintenance"
                     || n.NotificationType == "Audit"
+                    || n.NotificationType == "PasswordReset"
                     || (n.NotificationType == "Inspection" && !n.Title.StartsWith("Inspection passed"))
                     || n.Title == "Inspection overdue"
                     || n.Title == "Inspection in 24 hours"))

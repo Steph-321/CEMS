@@ -28,6 +28,7 @@ namespace cems_api.Data
         public DbSet<PendingEmailVerification> PendingEmailVerifications { get; set; }
         public DbSet<EquipmentActivityLog>   EquipmentActivityLogs    { get; set; }
         public DbSet<MaintenanceRequestHistory> MaintenanceRequestHistories { get; set; }
+        public DbSet<PasswordResetRequest> PasswordResetRequests { get; set; }
 
         // ── No-deletion rule ─────────────────────────────────────
         // Records are never deleted, only archived. Any code path that tries to delete
@@ -506,7 +507,7 @@ namespace cems_api.Data
             {
                 e.ToTable("Notification", t => t.HasCheckConstraint(
                     "CK_Notification_Type",
-                    "[NotificationType] IN ('Maintenance','Warranty','Audit','Inspection','Schedule','System')"));
+                    "[NotificationType] IN ('Maintenance','Warranty','Audit','Inspection','Schedule','System','PasswordReset')"));
 
                 e.HasKey(n => n.NotificationId);
                 e.Property(n => n.NotificationType).IsRequired().HasMaxLength(50);
@@ -650,6 +651,34 @@ namespace cems_api.Data
                 e.HasOne<Users>()
                     .WithMany()
                     .HasForeignKey(verification => verification.CreatedByUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<PasswordResetRequest>(e =>
+            {
+                e.ToTable("PasswordResetRequest", table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_PasswordResetRequest_FailedAttempts",
+                        "[FailedAttempts] BETWEEN 0 AND 5");
+                    table.HasCheckConstraint(
+                        "CK_PasswordResetRequest_Status",
+                        "[Status] IN ('AwaitingOtp','Pending','Completed','Expired','Superseded')");
+                });
+                e.HasKey(request => request.Id);
+                e.Property(request => request.Email).IsRequired().HasMaxLength(150);
+                e.Property(request => request.OtpHash).IsRequired().HasMaxLength(255);
+                e.Property(request => request.OtpExpiresAtUtc).IsRequired();
+                e.Property(request => request.FailedAttempts).IsRequired();
+                e.Property(request => request.Status).IsRequired().HasMaxLength(20);
+                e.Property(request => request.CreatedAtUtc).IsRequired();
+                e.HasIndex(request => new { request.Email, request.CreatedAtUtc });
+                e.HasIndex(request => new { request.Status, request.CreatedAtUtc });
+                e.HasIndex(request => request.UserId);
+                e.HasOne<Users>()
+                    .WithMany()
+                    .HasForeignKey(request => request.UserId)
+                    .IsRequired(false)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
