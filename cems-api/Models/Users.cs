@@ -32,6 +32,18 @@ namespace cems_api.Models
         /// <summary>Stored file name of the profile picture (the image is in the uploads folder, see FileStorage). Null = initials.</summary>
         public string? ProfilePhoto { get; set; }
 
+        /// <summary>
+        /// Copied into every login token. Raising it (logout, password change or reset, deactivation, role or
+        /// department change) makes every token issued before that moment invalid, even if someone copied it.
+        /// </summary>
+        public int TokenVersion { get; set; }
+
+        /// <summary>Wrong passwords in a row; reset by a successful sign-in.</summary>
+        public int FailedLoginCount { get; set; }
+
+        /// <summary>While this is in the future the account cannot sign in (set after too many wrong passwords).</summary>
+        public DateTime? LockoutEndUtc { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         /// <summary>

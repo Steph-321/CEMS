@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { apiFetch, getApiToken } from '../../../api/client.js'
+import { apiFetch } from '../../../api/client.js'
 import { getCurrentUser } from '../../auth/localAuth.js'
 import AssetDetailsFields from './AssetDetailsFields.jsx'
 import BulkUnits from './BulkUnits.jsx'
@@ -35,7 +35,7 @@ function ManageEquipment({ Layout, setPath, basePath, equipmentId }) {
   const canChooseDepartment = user?.role === 'SuperAdmin'
 
   const [data, setData] = useState({ assets: [], categories: [], departments: [] })
-  const [loadState, setLoadState] = useState(() => (getApiToken() ? 'loading' : 'signed-out'))
+  const [loadState, setLoadState] = useState(() => (getCurrentUser() ? 'loading' : 'signed-out'))
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All status')
@@ -60,7 +60,7 @@ function ManageEquipment({ Layout, setPath, basePath, equipmentId }) {
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    if (!getApiToken()) return undefined
+    if (!getCurrentUser()) return undefined
     let cancelled = false
     loadRegister()
       .then((result) => {

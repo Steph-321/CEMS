@@ -9,6 +9,7 @@ namespace cems_api.Services
     public class TokenService
     {
         public const string MustChangePasswordClaim = "must_change_password";
+        public const string TokenVersionClaim = "ver";
 
         private readonly IConfiguration _config;
 
@@ -29,6 +30,8 @@ namespace cems_api.Services
                 new Claim(JwtRegisteredClaimNames.Jti,  Guid.NewGuid().ToString()),
                 // Temporary-password accounts may only change their password (see Program.cs).
                 new Claim(MustChangePasswordClaim,      user.MustChangePassword ? "true" : "false"),
+                // Must match Users.TokenVersion on every request (Program.cs), so old or copied tokens stop working.
+                new Claim(TokenVersionClaim,            user.TokenVersion.ToString()),
             };
 
             var key   = new SymmetricSecurityKey(
@@ -39,7 +42,7 @@ namespace cems_api.Services
                 issuer:             _config["Jwt:Issuer"],
                 audience:           _config["Jwt:Audience"],
                 claims:             claims,
-                expires:            DateTime.UtcNow.AddHours(8),
+                expires:            DateTime.UtcNow.Add(SessionCookie.Lifetime),
                 signingCredentials: creds
             );
 

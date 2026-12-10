@@ -907,6 +907,9 @@ namespace cems_api.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("EmailedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int?>("EquipmentId")
                         .HasColumnType("int");
 
@@ -1198,12 +1201,18 @@ namespace cems_api.Migrations
                     b.Property<DateTime?>("EmailVerifiedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("FailedLoginCount")
+                        .HasColumnType("int");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
                     b.Property<DateTime?>("LastLogin")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LockoutEndUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<bool>("MustChangePassword")
@@ -1221,6 +1230,9 @@ namespace cems_api.Migrations
                         .HasColumnType("nvarchar(64)");
 
                     b.Property<int>("RoleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TokenVersion")
                         .HasColumnType("int");
 
                     b.Property<string>("Username")

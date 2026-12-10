@@ -27,5 +27,8 @@ namespace cems_api.Models
         public bool IsRead { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        /// <summary>When NotificationEmailService emailed it; NULL = not emailed (yet).</summary>
+        public DateTime? EmailedAt { get; set; }
     }
 }
