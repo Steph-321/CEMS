@@ -2,7 +2,7 @@
 // The server is the only authority on who is signed in: the login token is in an HttpOnly cookie that
 // JavaScript cannot read, and the signed-in user's details (including their role) are kept only in this
 // module's memory, loaded from GET /api/auth/me. Nothing here can be edited in DevTools to change who you are.
-import { apiFetch, endServerSession } from '../../api/client.js'
+import { ApiError, apiFetch, endServerSession } from '../../api/client.js'
 
 // Shared by every open tab, so activity in one tab keeps the others signed in too. Not a secret: it only holds a time.
 const lastActivityStorageKey = 'cems-last-activity'
@@ -65,6 +65,13 @@ export function getCurrentUser() {
 }
 
 function fromServer(me) {
+  if (!me || typeof me !== 'object' || me.userId == null || !Number.isInteger(Number(me.userId))) {
+    throw new ApiError(
+      'The sign-in service returned an unexpected response. Check the production API configuration.',
+      502,
+    )
+  }
+
   return {
     id: me.userId,
     name: me.fullName,

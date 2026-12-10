@@ -68,7 +68,14 @@ export async function apiFetch(path, { method = 'GET', body } = {}) {
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (response.status === 204) return null
-  return response.json().catch(() => null)
+  try {
+    return await response.json()
+  } catch {
+    throw new ApiError(
+      'The API returned an unexpected response. Check the API URL and deployment configuration.',
+      response.status,
+    )
+  }
 }
 
 export const photoTypes = 'image/jpeg,image/png,image/webp'
