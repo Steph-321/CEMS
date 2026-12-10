@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using cems_api.Constants;
 using cems_api.Data;
@@ -25,8 +26,6 @@ namespace cems_api.Controllers
         private static string LockedMessage(DateTime lockoutEndUtc) =>
             $"Too many wrong passwords. This account is locked for {Math.Max(1, (int)Math.Ceiling((lockoutEndUtc - DateTime.UtcNow).TotalMinutes))} more minute(s).";
 
-        private static string Shorten(string value) => value.Length > 100 ? value[..100] : value;
-
         // ── POST /api/auth/logout ────────────────────────────
         /// <summary>
         /// Ends the session on the server, not just in the browser: raising TokenVersion invalidates this token
@@ -50,6 +49,7 @@ namespace cems_api.Controllers
 
         // ── POST /api/auth/login ─────────────────────────────
         [HttpPost("login")]
+        [EnableRateLimiting("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequest req)
         {
             if (string.IsNullOrWhiteSpace(req.UsernameOrEmail) ||
@@ -71,7 +71,8 @@ namespace cems_api.Controllers
             {
                 // Spend the same time as a real password check, so response time does not reveal which usernames exist.
                 BCrypt.Net.BCrypt.Verify(req.Password, TimingDummyHash.Value);
-                LogActivity(null, "Sign-in Failed", $"Failed sign-in for unknown account \"{Shorten(identifier)}\".");
+                // The typed text is not logged: people sometimes type their password into the username box.
+                LogActivity(null, "Sign-in Failed", "Failed sign-in for an unknown account.");
                 await Db.SaveChangesAsync();
                 return Unauthorized(new { message = "Incorrect username or password." });
             }
@@ -186,11 +187,14 @@ namespace cems_api.Controllers
             }
 
             var email = req.Email.Trim().ToLowerInvariant();
+            var emailChanged = !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase);
+            if (emailChanged && (string.IsNullOrEmpty(req.CurrentPassword) || !BCrypt.Net.BCrypt.Verify(req.CurrentPassword, user.PasswordHash)))
+                return BadRequest(new { message = "Enter your current password to change your email address." });
             if (await Db.Users.AnyAsync(u => u.UserId != user.UserId && u.Email.ToLower() == email))
                 return Conflict(new { message = "That email is already used by another account." });
 
             user.FullName = req.FullName.Trim();
-            if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+            if (emailChanged)
                 user.EmailVerifiedAt = null;
             user.Email = email;
             LogActivity(user.UserId, "Profile Updated", $"{user.Username} updated their name or email.", departmentId: user.DepartmentId);

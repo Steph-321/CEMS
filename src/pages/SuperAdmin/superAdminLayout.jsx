@@ -85,7 +85,8 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
 
   const saveProfile = async (event) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     const updatedProfile = {
       ...profile,
       name: String(form.get('name')).trim(),
@@ -101,7 +102,8 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
 
     try {
       // Name and email are saved to the database; the username is changed only from User Management.
-      const savedUser = await updateMyProfile(updatedProfile)
+      const savedUser = await updateMyProfile({ ...updatedProfile, currentPassword: String(form.get('currentPassword') || '') })
+      formElement.elements.currentPassword.value = ''
       const savedProfile = { ...updatedProfile, name: savedUser.name, email: savedUser.email }
       setProfileState({ profile: savedProfile, error: '' })
       setProfileSaved(true)
@@ -188,6 +190,7 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
                       <label>Full Name *<input name="name" defaultValue={profile.name} required /></label>
                       <label>Username *<input name="username" defaultValue={profile.username} readOnly title="Ask an administrator to change your username" /></label>
                       <label className="form-span-2">Email Address *<input name="email" type="email" defaultValue={profile.email} required /></label>
+                      <label className="form-span-2">Current Password (needed only to change your email)<input name="currentPassword" type="password" autoComplete="current-password" /></label>
                       <label>Role<input value={profile.role} readOnly /></label>
                       <label>Account Status<input value={profile.status} readOnly /></label>
                     </div>

@@ -22,7 +22,11 @@ export async function updateMyProfile(details) {
   const email = String(details.email || '').trim()
   if (!name || !email) throw new Error('Name and email are required.')
 
-  const saved = await apiFetch('/auth/profile', { method: 'PUT', body: { fullName: name, email } })
+  // The server asks for the current password only when the email changes.
+  const saved = await apiFetch('/auth/profile', {
+    method: 'PUT',
+    body: { fullName: name, email, currentPassword: details.currentPassword || null },
+  })
   return saveCurrentUser({ ...getCurrentUser(), name: saved.fullName, email: saved.email })
 }
 

@@ -72,6 +72,8 @@ namespace cems_api.DTOs
     {
         [Required, MaxLength(120)] public string FullName { get; set; } = string.Empty;
         [Required, MaxLength(150), EmailAddress] public string Email { get; set; } = string.Empty;
+        /// <summary>Required only when the email changes, so someone at an unlocked screen cannot take over the account.</summary>
+        public string? CurrentPassword { get; set; }
     }
 
     public class ChangePasswordRequest

@@ -98,6 +98,10 @@ function Profile({ setPath }) {
       setModal('no-changes')
       return
     }
+    if (updatedEmail.toLowerCase() !== email.toLowerCase() && !profileForm.currentPassword) {
+      setProfileError('Enter your current password to change your email address.')
+      return
+    }
     setProfileError('')
     setModal('save-profile')
   }
@@ -181,6 +185,17 @@ function Profile({ setPath }) {
                     required
                   />
                 </label>
+                {profileForm.email.trim().toLowerCase() !== email.toLowerCase() && (
+                  <PasswordField
+                    id="staff-profile-current-password"
+                    label="Current password"
+                    value={profileForm.currentPassword || ''}
+                    visible={Boolean(passwordVisible.profile)}
+                    autoComplete="current-password"
+                    onChange={(value) => setProfileForm((form) => ({ ...form, currentPassword: value }))}
+                    onToggle={() => setPasswordVisible((visible) => ({ ...visible, profile: !visible.profile }))}
+                  />
+                )}
                 {profileError && <p className="staff-profile-error" role="alert">{profileError}</p>}
               </div>
             ) : (

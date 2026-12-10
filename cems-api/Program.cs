@@ -135,10 +135,22 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.ContentType = "application/json";
         await context.HttpContext.Response.WriteAsJsonAsync(new
         {
-            message = $"Too many verification requests. Retry in {retryAfterSeconds} seconds.",
+            message = $"Too many attempts. Retry in {retryAfterSeconds} seconds.",
             retryAfterSeconds
         }, cancellationToken);
     };
+    // Per-account lockout (AuthController) stops guessing one account's password; this stops one computer
+    // trying a common password against many accounts.
+    options.AddPolicy("login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            }));
     options.AddPolicy("user-registration-verify", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -254,7 +266,10 @@ if (builder.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 }
 
 // ── Middleware ────────────────────────────────────────────
-app.UseExceptionHandler();
+// Any unexpected error answers with a plain message only: no stack trace, SQL or table names reach the
+// browser, even in Development. The full error is still written to the server log.
+app.UseExceptionHandler(errorApp => errorApp.Run(context =>
+    context.Response.WriteAsJsonAsync(new { message = "Something went wrong on the server. Please try again." })));
 app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
