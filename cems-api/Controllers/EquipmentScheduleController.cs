@@ -144,7 +144,7 @@ namespace cems_api.Controllers
             if (input.Status == "Completed" && schedule.ScheduleStatus != "Completed" && ScheduleNotifier.IsInspection(schedule))
                 return Fail(400, "Record the inspection result to complete this inspection.");
 
-            var (fields, error) = await ValidateAsync(input, caller);
+            var (fields, error) = await ValidateAsync(input, caller, schedule.StaffUserId);
             if (error is not null) return error;
             if (fields!.Date != schedule.ScheduleDate && fields.Date < Today)
                 return Fail(400, "Schedules can only be set for today or future dates.");
@@ -271,7 +271,7 @@ namespace cems_api.Controllers
         }
 
         /// <summary>Checks the fields shared by create and edit; the equipment and coordinator must be in the caller's scope.</summary>
-        private async Task<(ParsedFields?, ObjectResult?)> ValidateAsync(ScheduleInput input, Caller caller)
+        private async Task<(ParsedFields?, ObjectResult?)> ValidateAsync(ScheduleInput input, Caller caller, int? currentCoordinatorId = null)
         {
             if (string.IsNullOrWhiteSpace(input.Title)) return (null, Fail(400, "Enter a title."));
             if (!Types.Contains(input.Type)) return (null, Fail(400, "Choose a valid schedule type."));
@@ -295,8 +295,12 @@ namespace cems_api.Controllers
                 .Where(u => u.UserId == input.CoordinatorUserId && u.AccountStatus == "Active")
                 .Select(u => new { u.DepartmentId, RoleName = u.Role!.RoleName })
                 .FirstOrDefaultAsync();
-            if (coordinator is null || (coordinator.RoleName != Roles.SuperAdmin && coordinator.DepartmentId != equipment.DepartmentId))
-                return (null, Fail(400, "The coordinator must be an active user in the equipment's department."));
+            if (coordinator is null)
+                return (null, Fail(400, "The coordinator must be an active technician in the equipment's department."));
+            // Older schedules may already have an admin as coordinator; they can be saved with it unchanged.
+            if (input.CoordinatorUserId != currentCoordinatorId
+                && (coordinator.RoleName != Roles.Staff || coordinator.DepartmentId != equipment.DepartmentId))
+                return (null, Fail(400, "The coordinator must be an active technician in the equipment's department."));
             if (caller.Role == Roles.Staff && input.CoordinatorUserId != caller.UserId)
                 return (null, Fail(403, "Staff can only coordinate their own inspections."));
 

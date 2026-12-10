@@ -182,6 +182,14 @@ function Calendar({ setPath }) {
   const [quarterlyRuleDraft, setQuarterlyRuleDraft] = useState(quarterlyOccurrenceCount)
   const [quarterlyRuleError, setQuarterlyRuleError] = useState('')
 
+  // A notification clicked while already on the calendar only changes ?schedule=, so watch it after mount too.
+  const linkedScheduleId = urlParam('schedule')
+  const [seenLinkedScheduleId, setSeenLinkedScheduleId] = useState(focusedScheduleIdOnMount)
+  if (linkedScheduleId !== seenLinkedScheduleId) {
+    setSeenLinkedScheduleId(linkedScheduleId)
+    if (linkedScheduleId) setPendingFocusId(linkedScheduleId)
+  }
+
   if (pendingFocusId) {
     const target = schedules.find((schedule) => schedule.id === pendingFocusId)
     if (target) {
@@ -219,14 +227,13 @@ function Calendar({ setPath }) {
   const draftAssets = assets.filter((asset) => !draft?.department || sameDepartment(asset.departmentCode, draft.department))
   const equipmentOptions = draftAssets.map(assetLabel)
   const locationOptions = [...new Set(assets.map((asset) => asset.location).filter(Boolean))].sort()
-  // Coordinators are database users: the signed-in user plus the accounts they can see (Staff: only themselves).
-  const coordinatorOptions = [
-    ...(actor ? [{ id: String(actor.id), name: actor.name }] : []),
-    ...people
-      .filter((person) => person.accountStatus !== 'Deactivated' && String(person.userId) !== String(actor?.id)
+  // Coordinators are technicians only (the field is the assigned Staff user). Staff can only pick themselves.
+  const coordinatorOptions = role === 'staff'
+    ? (actor ? [{ id: String(actor.id), name: actor.name }] : [])
+    : people
+      .filter((person) => person.role === 'Staff' && person.accountStatus !== 'Deactivated'
         && (!draft?.department || sameDepartment(person.departmentCode, draft.department)))
-      .map((person) => ({ id: String(person.userId), name: person.fullName })),
-  ]
+      .map((person) => ({ id: String(person.userId), name: person.fullName }))
   const monthLabel = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
   const filteredSchedules = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -1063,7 +1070,7 @@ function Calendar({ setPath }) {
                   </label>
                   <label>Participant / coordinator
                     <select value={scheduleDraft.coordinatorUserId} onChange={(event) => updateScheduleDraft('coordinatorUserId', event.target.value)} disabled={!canEditSelected} required>
-                      <option value="">Select a person</option>
+                      <option value="">{coordinatorOptions.length ? 'Select a technician' : 'No technicians in this department — add one in User Management'}</option>
                       {!coordinatorOptions.some(({ id }) => id === scheduleDraft.coordinatorUserId) && scheduleDraft.coordinatorUserId && (
                         <option value={scheduleDraft.coordinatorUserId}>{selectedSchedule.coordinator}</option>
                       )}
@@ -1194,7 +1201,7 @@ function Calendar({ setPath }) {
             </label>
             <label>Participant / coordinator *
               <select value={draft.coordinatorUserId} onChange={(event) => updateDraft('coordinatorUserId', event.target.value)} disabled={role === 'staff'} required>
-                <option value="">Select a person</option>
+                <option value="">{coordinatorOptions.length ? 'Select a technician' : 'No technicians in this department — add one in User Management'}</option>
                 {coordinatorOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
