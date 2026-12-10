@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://shed-specified-spin-hall.trycloudflare.com/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://golf-freedom-reveal.ngrok-free.dev/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

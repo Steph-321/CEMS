@@ -1,6 +1,8 @@
 // Talks to the ASP.NET API. In development Vite proxies /api to the API (see vite.config.js);
 // in production set VITE_API_URL to the deployed API address. It is not a secret.
 const baseUrl = import.meta.env.VITE_API_URL || ''
+// shortcut: free ngrok answers browser requests with a warning page unless this header is sent; drop it when the API moves to Azure.
+const tunnelHeaders = { 'ngrok-skip-browser-warning': '1' }
 
 /** Fired when the server ends the session (401) or requires a password change (403 with mustChangePassword). App.jsx listens. */
 export const sessionEvent = 'cems-session-changed'
@@ -23,7 +25,7 @@ function firstValidationError(data) {
 async function send(path, init) {
   let response
   try {
-    response = await fetch(`${baseUrl}/api${path}`, { ...init, credentials: 'include' })
+    response = await fetch(`${baseUrl}/api${path}`, { ...init, headers: { ...tunnelHeaders, ...init.headers }, credentials: 'include' })
   } catch {
     throw new ApiError('Cannot reach the server. Check that the API is running, then try again.', 0)
   }
@@ -57,7 +59,7 @@ async function send(path, init) {
  * keepalive lets the request finish even when the page is navigating away at the same moment.
  */
 export function endServerSession() {
-  return fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => null)
+  return fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: tunnelHeaders, credentials: 'include', keepalive: true }).catch(() => null)
 }
 
 /** Calls the API and returns parsed JSON (null for 204). Throws ApiError with a plain-language message. */
