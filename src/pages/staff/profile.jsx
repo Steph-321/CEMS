@@ -189,7 +189,7 @@ function Profile({ setPath }) {
                   <ProfileAvatar className="staff-profile-avatar" initials={initials} />
                   <div><h2>{name}</h2><p>{email}</p>{roleLabel && <span className="staff-profile-role">{roleLabel}</span>}</div>
                 </div>
-                <ProfilePhotoPicker className="staff-profile-photo-picker" />
+                <ProfilePhotoPicker className="staff-profile-photo-picker" iconOnly />
                 <button type="button" className="staff-profile-row-action" onClick={() => changePage('password')}>
                   Change Password
                 </button>

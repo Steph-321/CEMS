@@ -81,7 +81,7 @@ function AddUser({ Layout, setPath, basePath }) {
     setSaving(true)
     setError('')
     try {
-      const user = await apiFetch('/users', {
+      const { user, temporaryPasswordEmailed } = await apiFetch('/users', {
         method: 'POST',
         body: {
           fullName: form.fullName.trim(),
@@ -93,7 +93,7 @@ function AddUser({ Layout, setPath, basePath }) {
           temporaryPassword: password,
         },
       })
-      setCreated({ ...user, temporaryPassword: password })
+      setCreated({ ...user, temporaryPassword: password, temporaryPasswordEmailed })
       setVerifiedEmail(user.email)
     } catch (saveError) {
       setError(saveError.message)
@@ -350,7 +350,11 @@ function AddUser({ Layout, setPath, basePath }) {
               <div><span>Username</span><strong>{created.username}</strong></div>
               <div><span>Temporary password</span><strong className="temporary-password">{created.temporaryPassword}</strong></div>
             </div>
-            <p className="form-note">Give the temporary password to the user privately. They must change it after signing in.</p>
+            {created.temporaryPasswordEmailed ? (
+              <p className="form-note">The username and temporary password were emailed to the user. It expires in 30 minutes, and they must change it after signing in.</p>
+            ) : (
+              <p className="save-error" role="alert">The account was created, but the email could not be sent. Give the temporary password to the user privately; it expires in 30 minutes.</p>
+            )}
             <div className="action-row">
               <button className="primary-action" onClick={startAnother} disabled={busy}>Add another</button>
               <button className="secondary-action" onClick={() => navigate(`${basePath}/users`)} disabled={busy}>Back to User Management</button>

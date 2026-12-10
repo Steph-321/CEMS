@@ -8458,26 +8458,24 @@
 .admin-shell .inventory-summary + .admin-panel .data-table td:nth-child(7) { width: 12%; }
 .admin-shell .inventory-summary + .admin-panel .data-table th:nth-child(8),
 .admin-shell .inventory-summary + .admin-panel .data-table td:nth-child(8) { width: 7%; }
-.admin-shell .departments-panel .data-table table {
+/* Departments table: must outrank the equipment-table rules above, which also match (same summary cards). */
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table table {
   min-width: 860px;
 }
-.admin-shell .departments-panel .data-table th:nth-child(1),
-.admin-shell .departments-panel .data-table td:nth-child(1) { width: 9%; }
-.admin-shell .departments-panel .data-table th:nth-child(2),
-.admin-shell .departments-panel .data-table td:nth-child(2) { width: 9%; }
-.admin-shell .departments-panel .data-table th:nth-child(3),
-.admin-shell .departments-panel .data-table td:nth-child(3) { width: 25%; }
-.admin-shell .departments-panel .data-table th:nth-child(4),
-.admin-shell .departments-panel .data-table td:nth-child(4) { width: 17%; }
-.admin-shell .departments-panel .data-table th:nth-child(5),
-.admin-shell .departments-panel .data-table td:nth-child(5) { width: 20%; }
-.admin-shell .departments-panel .data-table th:nth-child(6),
-.admin-shell .departments-panel .data-table td:nth-child(6) { width: 10%; }
-.admin-shell .departments-panel .data-table th:nth-child(7),
-.admin-shell .departments-panel .data-table td:nth-child(7) { width: 10%; }
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table th:nth-child(1),
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table td:nth-child(1) { width: 8%; }
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table th:nth-child(2),
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table td:nth-child(2) { width: 10%; }
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table th:nth-child(3),
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table td:nth-child(3) { width: 36%; }
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table th:nth-child(4),
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table td:nth-child(4) { width: 22%; }
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table th:nth-child(5),
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table td:nth-child(5) { width: 12%; }
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table th:nth-child(6),
+.admin-shell .inventory-summary + .departments-panel.admin-panel .data-table td:nth-child(6) { width: 12%; }
 .admin-shell .departments-panel .data-table td:nth-child(3),
-.admin-shell .departments-panel .data-table td:nth-child(4),
-.admin-shell .departments-panel .data-table td:nth-child(5) {
+.admin-shell .departments-panel .data-table td:nth-child(4) {
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.4;
@@ -12279,7 +12277,24 @@ color: #fff;
 .profile-photo-picker label.secondary-action { cursor: pointer; }
 .profile-photo-picker label.secondary-action.disabled { opacity: 0.6; cursor: wait; }
 .staff-profile-photo-picker { justify-content: flex-start; margin: 4px 0 14px; }
+/* Admin/SuperAdmin profile card: round icon buttons tucked against the bottom-right of the avatar. */
+.profile-photo-picker.icon-only { margin: -30px 0 12px 76px; gap: 6px; }
+.profile-photo-picker.icon-only .secondary-action {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 0; padding: 0;
+  border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);
+}
+.profile-photo-picker.icon-only svg { width: 17px; height: 17px; }
+.profile-photo-picker.icon-only button.secondary-action { color: #dc2626; }
+.profile-photo-picker.icon-only .form-note { margin-top: 4px; }
 .staff-profile-photo-picker .form-note { text-align: left; }
+/* Staff avatar sits beside a taller name block, so the admin overlap offset would miss it; keep the icons on their own row. */
+.profile-photo-picker.icon-only.staff-profile-photo-picker { margin: 4px 0 14px; gap: 8px; }
+/* Staff buttons get a 44px touch minimum, which stretched the bin into an oval; size both icons to it as matching circles. */
+.staff-dashboard-stage .profile-photo-picker.icon-only .secondary-action {
+  width: 44px; height: 44px; min-height: 44px; border: 1px solid #e1e8ef; box-shadow: none; color: #5d6b7f;
+}
+.staff-dashboard-stage .profile-photo-picker.icon-only button.secondary-action { color: #dc2626; }
+.staff-dashboard-stage .profile-photo-picker.icon-only .form-note { font-size: 13px; color: var(--staff-muted); }
 
 /* Keep the page from shifting sideways when a filter makes the scrollbar appear or disappear. */
 html { scrollbar-gutter: stable; }

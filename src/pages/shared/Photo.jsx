@@ -75,8 +75,13 @@ export function ProfileAvatar({ initials, className }) {
   )
 }
 
-/** "Change photo" / "Remove photo" buttons for the signed-in user's own profile picture. */
-export function ProfilePhotoPicker({ className = '' }) {
+const iconProps = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
+
+/**
+ * "Change photo" / "Remove photo" buttons for the signed-in user's own profile picture.
+ * iconOnly (Admin and SuperAdmin profile cards) shows a camera and a bin icon instead of text, with no file-type hint.
+ */
+export function ProfilePhotoPicker({ className = '', iconOnly = false }) {
   const [hasPhoto, setHasPhoto] = useState(() => Boolean(getCurrentUser()?.profilePhoto))
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
@@ -101,14 +106,26 @@ export function ProfilePhotoPicker({ className = '' }) {
     if (file) save(() => uploadPhoto(file), 'Profile picture updated.')
   }
 
+  const pickLabel = hasPhoto ? 'Change photo' : 'Upload photo'
+  const hint = iconOnly ? '' : 'JPG, PNG or WEBP, up to 5 MB.'
+
   return (
-    <div className={`profile-photo-picker ${className}`}>
-      <label className={`secondary-action${busy ? ' disabled' : ''}`}>
-        {hasPhoto ? 'Change photo' : 'Upload photo'}
+    <div className={`profile-photo-picker${iconOnly ? ' icon-only' : ''} ${className}`}>
+      <label className={`secondary-action${busy ? ' disabled' : ''}`} title={iconOnly ? pickLabel : undefined}>
+        {iconOnly ? (
+          <>
+            <svg {...iconProps}><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+            <span className="visually-hidden">{pickLabel}</span>
+          </>
+        ) : pickLabel}
         <input type="file" accept={photoTypes} onChange={pick} disabled={busy} className="visually-hidden" />
       </label>
-      {hasPhoto && <button type="button" className="secondary-action" disabled={busy} onClick={() => save(() => '', 'Profile picture removed.')}>Remove photo</button>}
-      <small className="form-note" role="status">{status || 'JPG, PNG or WEBP, up to 5 MB.'}</small>
+      {hasPhoto && (
+        <button type="button" className="secondary-action" disabled={busy} title={iconOnly ? 'Remove photo' : undefined} aria-label={iconOnly ? 'Remove photo' : undefined} onClick={() => save(() => '', 'Profile picture removed.')}>
+          {iconOnly ? <svg {...iconProps}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg> : 'Remove photo'}
+        </button>
+      )}
+      {(status || hint) && <small className="form-note" role="status">{status || hint}</small>}
     </div>
   )
 }

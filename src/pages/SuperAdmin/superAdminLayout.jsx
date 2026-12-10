@@ -170,7 +170,7 @@ function SuperAdminLayout({ setPath, active, title, subtitle, actions, onBack, c
               <div className="profile-layout">
                 <section className="admin-panel profile-summary">
                   <ProfileAvatar className="profile-large-avatar" initials={initials} />
-                  <ProfilePhotoPicker />
+                  <ProfilePhotoPicker iconOnly />
                   <h2>{profile.name}</h2>
                   <p>{profile.email}</p>
                   <span className="role-pill">{profile.role}</span>
