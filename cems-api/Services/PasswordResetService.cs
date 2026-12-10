@@ -46,5 +46,20 @@ namespace cems_api.Services
                     $"Temporary password: {temporaryPassword}\n\n" +
                     "It expires in 30 minutes. Sign in with it and immediately choose a new password."
             }, cancellationToken);
+
+        public Task SendNewAccountPasswordAsync(
+            string recipient,
+            string fullName,
+            string username,
+            string temporaryPassword,
+            CancellationToken cancellationToken) =>
+            email.SendAsync(new SendEmailRequest
+            {
+                To = recipient,
+                Subject = "Your new CEMS account",
+                Body = $"Hello {fullName},\n\nA CEMS account was created for you.\n\n" +
+                    $"Username: {username}\nTemporary password: {temporaryPassword}\n\n" +
+                    "The temporary password expires in 30 minutes. Sign in with it and you will be asked to choose a new password."
+            }, cancellationToken);
     }
 }

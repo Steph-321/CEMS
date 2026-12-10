@@ -57,11 +57,11 @@ function Departments({ setPath }) {
   const currentHeadUser = departmentHeadOptions.find((user) => user.fullName === draft.head)
 
   const visible = useMemo(() => departments.filter((d) => {
-    const matchesText = `${d.code} ${d.name} ${d.head} ${d.email}`
+    const matchesText = `${d.code} ${d.name} ${d.head}`
       .toLowerCase()
       .includes(search.toLowerCase())
     return matchesText && (statusFilter === 'All Status' || d.status === statusFilter)
-  }), [departments, search, statusFilter])
+  }).sort((first, second) => Number(first.id) - Number(second.id)), [departments, search, statusFilter]) // oldest first
 
   const startAdd = () => {
     setDraft(emptyDraft)
@@ -96,7 +96,7 @@ function Departments({ setPath }) {
       code: String(form.get('code')).trim().toUpperCase(),
       name: String(form.get('name')).trim(),
       departmentHead: String(form.get('head')).trim() || null,
-      contactEmail: String(form.get('email')).trim() || null,
+      contactEmail: draft.email || null, // field removed from the form; resend the stored value so editing doesn't erase it
       isActive: String(form.get('status')) === 'Active',
     }
     setSaving(true)
@@ -212,7 +212,6 @@ function Departments({ setPath }) {
                     <th>CODE</th>
                     <th>DEPARTMENT NAME</th>
                     <th>DEPARTMENT HEAD</th>
-                    <th>EMAIL</th>
                     <th>STATUS</th>
                     <th>ACTIONS</th>
                   </tr>
@@ -236,7 +235,6 @@ function Departments({ setPath }) {
                           {dept.head || '—'}
                         </span>
                       </td>
-                      <td>{dept.email || '—'}</td>
                       <td>
                         <span className={`status-badge ${dept.status === 'Active' ? 'user-active' : 'user-inactive'}`}>
                           {dept.status}
@@ -296,7 +294,6 @@ function Departments({ setPath }) {
             <div><span>Department ID</span><strong>{selected.id}</strong></div>
             <div><span>Code</span><strong>{selected.code}</strong></div>
             <div><span>Department Head</span><strong>{selected.head || 'Not assigned'}</strong></div>
-            <div><span>Email</span><strong>{selected.email || 'Not recorded'}</strong></div>
             <div>
               <span>Status</span>
               <strong>
@@ -371,15 +368,6 @@ function Departments({ setPath }) {
                     </option>
                     ))}
                 </select>
-              </label>
-              <label>
-                Email Address
-                <input
-                  name="email"
-                  type="email"
-                  defaultValue={draft.email}
-                  placeholder="e.g. dept@ctu.edu.ph"
-                />
               </label>
               <label>
                 Status *

@@ -46,13 +46,16 @@ namespace cems_api.Controllers
         private readonly UserEmailVerificationService _emailVerification;
         private readonly UserEmailVerificationRequestRateLimiter _startRateLimiter;
         private readonly ILogger<UsersController> _logger;
+        private readonly PasswordResetService _passwordEmails;
 
         public UsersController(
             CemsDbContext db,
             UserEmailVerificationService emailVerification,
             UserEmailVerificationRequestRateLimiter startRateLimiter,
-            ILogger<UsersController> logger) : base(db)
+            ILogger<UsersController> logger,
+            PasswordResetService passwordEmails) : base(db)
         {
+            _passwordEmails = passwordEmails;
             _emailVerification = emailVerification;
             _startRateLimiter = startRateLimiter;
             _logger = logger;
@@ -181,10 +184,27 @@ namespace cems_api.Controllers
                 return Fail(409, "That email address or username is already in use.");
             }
 
-            return Ok(await Db.Users
-                .Where(u => u.UserId == user.UserId)
-                .Select(ToDto)
-                .FirstAsync(cancellationToken));
+            // The account is already saved, so an email failure is reported instead of undoing it.
+            var temporaryPasswordEmailed = true;
+            try
+            {
+                await _passwordEmails.SendNewAccountPasswordAsync(
+                    user.Email, user.FullName, user.Username, request.TemporaryPassword, CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                temporaryPasswordEmailed = false;
+                _logger.LogError(exception, "Could not email the temporary password for new user {UserId}.", user.UserId);
+            }
+
+            return Ok(new
+            {
+                user = await Db.Users
+                    .Where(u => u.UserId == user.UserId)
+                    .Select(ToDto)
+                    .FirstAsync(CancellationToken.None),
+                temporaryPasswordEmailed,
+            });
         }
 
         [HttpPost("registration-email-verifications")]
