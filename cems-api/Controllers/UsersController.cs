@@ -142,6 +142,7 @@ namespace cems_api.Controllers
             if (verification is null || verification.CreatedAt <= DateTime.UtcNow - VerificationLifetime)
                 return Fail(400, "Verify the Gmail address before creating the account.");
 
+            var createdAt = DateTime.UtcNow;
             var user = new Users
             {
                 FullName = request.FullName.Trim(),
@@ -153,7 +154,8 @@ namespace cems_api.Controllers
                 AccountStatus = "Active",
                 EmailVerifiedAt = verification.VerifiedAt,
                 MustChangePassword = true,
-                CreatedAt = DateTime.UtcNow,
+                CreatedAt = createdAt,
+                TemporaryPasswordExpiresAtUtc = createdAt.AddMinutes(30),
                 CreatedByUserId = caller.UserId,
             };
             Db.Users.Add(user);
@@ -913,6 +915,7 @@ namespace cems_api.Controllers
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.TemporaryPassword);
             user.MustChangePassword = true;
+            user.TemporaryPasswordExpiresAtUtc = DateTime.UtcNow.AddMinutes(30);
             user.TokenVersion++;          // anyone still signed in with the old password is signed out
             user.FailedLoginCount = 0;    // a reset also unlocks an account locked by wrong passwords
             user.LockoutEndUtc = null;

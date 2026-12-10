@@ -108,6 +108,16 @@ namespace cems_api.Controllers
             if (user.Department is { } department && (!department.IsActive || department.IsArchived))
                 return Unauthorized(new { message = $"The {department.Code} department is no longer active. Contact the SuperAdmin." });
 
+            if (user.MustChangePassword &&
+                (!user.TemporaryPasswordExpiresAtUtc.HasValue ||
+                 user.TemporaryPasswordExpiresAtUtc.Value <= DateTime.UtcNow))
+            {
+                return Unauthorized(new
+                {
+                    message = "Your temporary password has expired. Use Forgot Password to request a new one."
+                });
+            }
+
             user.LastLogin = DateTime.UtcNow;
             var roleName = user.Role?.RoleName ?? Roles.Staff;
             LogActivity(user.UserId, "Signed In", $"{user.Username} ({roleName}) signed in.", departmentId: user.DepartmentId);
@@ -165,6 +175,16 @@ namespace cems_api.Controllers
             if (caller is null) return Unauthorized();
             var user = await Db.Users.FirstAsync(u => u.UserId == caller.UserId);
 
+            if (user.MustChangePassword &&
+                (!user.TemporaryPasswordExpiresAtUtc.HasValue ||
+                 user.TemporaryPasswordExpiresAtUtc.Value <= DateTime.UtcNow))
+            {
+                return Unauthorized(new
+                {
+                    message = "Your temporary password has expired. Sign in again and use Forgot Password to request a new one."
+                });
+            }
+
             var email = req.Email.Trim().ToLowerInvariant();
             if (await Db.Users.AnyAsync(u => u.UserId != user.UserId && u.Email.ToLower() == email))
                 return Conflict(new { message = "That email is already used by another account." });
@@ -218,6 +238,7 @@ namespace cems_api.Controllers
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
             user.MustChangePassword = false;
+            user.TemporaryPasswordExpiresAtUtc = null;
             user.TokenVersion++; // signs out every other device that used the old password
             LogActivity(user.UserId, "Password Changed", $"{user.Username} changed their password.", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();

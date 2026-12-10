@@ -30,6 +30,8 @@ function Dashboard({ setPath }) {
   const upcomingInspections = inspectionSchedules
     .filter((schedule) => schedule.date >= todayKey && schedule.status !== 'Completed')
     .slice(0, 3)
+  const inspectionsToday = inspectionSchedules.filter((schedule) =>
+    schedule.date === todayKey && schedule.status !== 'Completed')
   const healthBreakdown = useMemo(
     () => getEquipmentHealthBreakdown(assets, schedules),
     [assets, schedules],
@@ -40,7 +42,8 @@ function Dashboard({ setPath }) {
   const todayLabel = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(today)
   const todayDateTime = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
   const needsAction = tickets.filter((ticket) => ticket.actionable)
-  const notUsable = assets.filter((asset) => asset.status === 'Out of Service').length
+  const availableEquipment = assets.filter((asset) => asset.status === 'Available').length
+  const waitingForAssignment = tickets.filter((ticket) => ticket.status === 'Unassigned').length
   const recentReports = tickets
     .filter((ticket) => !ticket.actionable)
     .sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))
@@ -205,14 +208,14 @@ function Dashboard({ setPath }) {
         <p className="staff-welcome-date"><time dateTime={todayDateTime}>{todayLabel}</time></p>
         <h1 id="staff-welcome-title">Good day{firstName ? `, ${firstName}` : ''}</h1>
         <div className="staff-welcome-stats">
-          <button type="button" className={needsAction.length ? 'attention' : ''} onClick={() => navigate('/staff/notifications')}>
-            <strong>{needsAction.length}</strong><span>{needsAction.length === 1 ? 'repair' : 'repairs'} assigned to you</span>
+          <button type="button" className={inspectionsToday.length ? 'attention' : ''} onClick={() => navigate('/staff/calendar')}>
+            <strong>{inspectionsToday.length}</strong><span>{inspectionsToday.length === 1 ? 'inspection' : 'inspections'} today</span>
           </button>
-          <button type="button" className={overdueInspections.length ? 'attention' : ''} onClick={() => navigate('/staff/calendar')}>
-            <strong>{overdueInspections.length}</strong><span>overdue {overdueInspections.length === 1 ? 'inspection' : 'inspections'}</span>
+          <button type="button" className={waitingForAssignment ? 'attention' : ''} onClick={() => navigate('/staff/notifications')}>
+            <strong>{waitingForAssignment}</strong><span>{waitingForAssignment === 1 ? 'repair waiting' : 'repairs waiting'} for assignment</span>
           </button>
-          <button type="button" className={notUsable ? 'attention' : ''} onClick={() => openInventoryHealth('Out of Service')}>
-            <strong>{notUsable}</strong><span>{notUsable === 1 ? 'item' : 'items'} not usable</span>
+          <button type="button" className={availableEquipment ? '' : 'attention'} onClick={() => openInventoryHealth('Available')}>
+            <strong>{availableEquipment}</strong><span>{availableEquipment === 1 ? 'item available' : 'items available'}</span>
           </button>
         </div>
         <button type="button" className="staff-welcome-scan" onClick={() => navigate('/staff/scan')}>

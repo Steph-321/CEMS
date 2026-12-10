@@ -27,6 +27,8 @@ namespace cems_api.Models
         /// <summary>true for admin-created accounts with a temporary password; cleared after the first password change.</summary>
         public bool MustChangePassword { get; set; }
 
+        public DateTime? TemporaryPasswordExpiresAtUtc { get; set; }
+
         public DateTime? LastLogin { get; set; }
 
         /// <summary>Stored file name of the profile picture (the image is in the uploads folder, see FileStorage). Null = initials.</summary>

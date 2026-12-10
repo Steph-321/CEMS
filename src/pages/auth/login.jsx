@@ -128,6 +128,10 @@ function Login({ setPath }) {
                 </div>
               </div>
 
+              <button type="button" className="auth-forgot-link" onClick={() => navigate('/forgot-password')}>
+                Forgot Password?
+              </button>
+
               {error && (
                 <p className="auth-error" role="alert">{error}</p>
               )}

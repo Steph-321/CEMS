@@ -1,6 +1,7 @@
 import { lazy, useEffect, useState } from 'react'
 import { sessionEvent } from './api/client.js'
 import Login from './pages/auth/login.jsx'
+const ForgotPassword = lazy(() => import('./pages/auth/forgotPassword.jsx'))
 import ForcedPasswordChange from './pages/auth/ForcedPasswordChange.jsx'
 const AdminDashboard = lazy(() => import('./pages/admin/dashboard.jsx'))
 const ManageEquipment = lazy(() => import('./pages/admin/manageEquipment.jsx'))
@@ -27,6 +28,7 @@ const SuperAdminManageUsers = lazy(() => import('./pages/SuperAdmin/manageUsers.
 const SuperAdminAddUser = lazy(() => import('./pages/SuperAdmin/addUser.jsx'))
 const SuperAdminSettings = lazy(() => import('./pages/SuperAdmin/settings.jsx'))
 const SuperAdminDepartments = lazy(() => import('./pages/SuperAdmin/departments.jsx'))
+const SuperAdminPasswordResets = lazy(() => import('./pages/SuperAdmin/passwordResets.jsx'))
 const StaffDashboard = lazy(() => import('./pages/staff/dashboard.jsx'))
 const StaffNotifications = lazy(() => import('./pages/staff/notifications.jsx'))
 const StaffInventory = lazy(() => import('./pages/staff/inventory.jsx'))
@@ -64,8 +66,9 @@ function App() {
     const onSession = (event) => {
       if (event.detail === 'signed-out') {
         clearCurrentUser()
-        window.history.pushState({}, '', '/login')
-        setPath('/login')
+        const publicPath = window.location.pathname === '/forgot-password' ? '/forgot-password' : '/login'
+        window.history.pushState({}, '', publicPath)
+        setPath(publicPath)
       } else if (event.detail === 'must-change-password') {
         const user = getCurrentUser()
         if (user) saveCurrentUser({ ...user, mustChangePassword: true })
@@ -109,6 +112,7 @@ function App() {
   // Admin welcome landing page — same as login
   if (path === '/admin' || path === '/login') return <Login setPath={setPath} />
   if (path === '/superadmin') return <Login setPath={setPath} />
+  if (path === '/forgot-password') return <ForgotPassword setPath={setPath} />
 
   // Route guard: every page outside the login page needs a valid database session for its role.
   const area = protectedAreas.find(([prefix]) => path.startsWith(prefix))
@@ -151,6 +155,7 @@ function App() {
   if (path === '/superadmin/notifications') return <SuperAdminNotifications setPath={setPath} />
   if (path === '/superadmin/users/add') return <SuperAdminAddUser setPath={setPath} />
   if (path === '/superadmin/users') return <SuperAdminManageUsers setPath={setPath} />
+  if (path === '/superadmin/password-resets') return <SuperAdminPasswordResets setPath={setPath} />
   if (path === '/superadmin/departments') return <SuperAdminDepartments setPath={setPath} />
   if (path === '/superadmin/settings') return <SuperAdminSettings setPath={setPath} />
   if (path === '/superadmin/categories') return <SuperAdminEquipmentCategories setPath={setPath} />

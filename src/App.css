@@ -11122,6 +11122,39 @@ color: #fff;
 .auth-card.auth-card-single { grid-template-columns: 1fr; width: min(480px, 100%); min-height: 0; }
 .auth-card-single .auth-seal { width: 56px; height: 56px; margin-bottom: 12px; }
 .auth-signout { position: static; align-self: center; margin-top: 8px; }
+.auth-forgot-link { align-self: flex-end; border: 0; background: transparent; padding: 0; color: #a51f29; font: inherit; font-size: 13px; font-weight: 700; text-underline-offset: 3px; cursor: pointer; }
+.auth-forgot-link:hover { color: #7a1118; text-decoration: underline; }
+.auth-forgot-link:focus-visible, .auth-reset-back:focus-visible { outline: 3px solid rgba(217, 41, 49, .24); outline-offset: 3px; }
+.auth-reset-note { margin: 0; color: #53647b; font-size: 13px; line-height: 1.6; }
+.auth-reset-countdown { margin: -4px 0 0; color: #34445a; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.auth-reset-countdown.expired { color: #9b2a24; }
+.auth-reset-actions { display: grid; gap: 10px; }
+.auth-reset-back { min-height: 40px; border: 1px solid #dfe5ec; border-radius: 8px; background: #fff; color: #34445a; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.auth-reset-back:hover:not(:disabled) { border-color: #b7c1ce; background: #f7f9fb; }
+.auth-reset-back:disabled { cursor: not-allowed; opacity: .6; }
+.auth-reset-success { margin: 0; border: 1px solid #b7dfc7; border-radius: 8px; background: #f1faf4; padding: 12px 14px; color: #195c36; font-size: 13px; line-height: 1.6; }
+.password-reset-panel .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.password-reset-panel .panel-heading h2 { margin: 0; color: #26364d; font-size: 18px; }
+.password-reset-panel .panel-heading p { margin: 5px 0 0; color: #5d6b7f; font-size: 13px; line-height: 1.5; }
+.password-reset-empty { margin: 22px 0 4px; color: #53647b; font-size: 14px; }
+.password-reset-table { overflow-x: auto; margin-top: 18px; }
+.password-reset-table .data-table { width: 100%; }
+.password-reset-table td { vertical-align: middle; }
+.password-reset-table td:nth-child(2) { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .password-reset-panel .panel-heading { flex-direction: column; }
+  .password-reset-table { overflow: visible; }
+  .password-reset-table .data-table,
+  .password-reset-table .data-table tbody,
+  .password-reset-table .data-table tr,
+  .password-reset-table .data-table td { display: block; width: 100%; }
+  .password-reset-table .data-table thead { display: none; }
+  .password-reset-table .data-table tr { border: 1px solid #dfe5ec; border-radius: 10px; margin-bottom: 12px; padding: 8px 12px; }
+  .password-reset-table .data-table td { display: grid; grid-template-columns: minmax(88px, .7fr) minmax(0, 1fr); gap: 12px; padding: 8px 0; }
+  .password-reset-table .data-table td::before { content: attr(data-label); color: #53647b; font-weight: 700; }
+  .password-reset-table .data-table td:last-child { display: block; }
+  .password-reset-table .data-table td:last-child::before { display: block; margin-bottom: 8px; }
+}
 
 /* Photos attached to reports, repairs and inspections. */
 .stored-photo { display: block; max-width: min(100%, 360px); max-height: 280px; margin-top: 8px; border-radius: 8px; border: 1px solid #dfe5ec; object-fit: contain; background: #f6f8fa; }
@@ -11379,8 +11412,8 @@ color: #fff;
 
 .staff-dashboard-stage .staff-welcome-card {
   background:
-    radial-gradient(circle at 88% 18%, rgba(190, 55, 70, .28), transparent 36%),
-    linear-gradient(135deg, #11263e 0%, #1d3852 52%, #294967 100%);
+    radial-gradient(circle at 88% 18%, rgba(240, 118, 132, .18), transparent 36%),
+    linear-gradient(135deg, #34202d 0%, #5a2b38 52%, #70404a 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .16),
     0 12px 26px rgba(15, 23, 42, .16),
@@ -12260,3 +12293,40 @@ html { scrollbar-gutter: stable; }
 .admin-shell .activity-log-table td { overflow-wrap: anywhere; vertical-align: top; }
 /* The activity-type list changes with the dates; a fixed width stops the filters from jumping. */
 .admin-shell .activity-log-toolbar select { width: 180px; }
+
+/* Keep the staff rail fixed while the main content scrolls, without clipping it at the viewport edge. */
+@media (min-width: 681px) and (max-width: 900px) {
+  .staff-dashboard-stage .staff-dashboard {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .staff-dashboard-stage .staff-bottom-nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 96px;
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (min-width: 901px) {
+  .staff-dashboard-stage .staff-dashboard {
+    grid-template-columns: 230px minmax(0, 1fr);
+  }
+
+  .staff-dashboard-stage .staff-bottom-nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 230px;
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

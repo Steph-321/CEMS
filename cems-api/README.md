@@ -120,6 +120,38 @@ using email verification with `dotnet run --project cems-api -- database-update`
 Keep the Data Protection key ring persistent and private; changing a user's
 email clears its `EmailVerifiedAt` timestamp.
 
+## Forgot-password and Super Admin approval
+
+The login page's **Forgot Password?** flow sends a six-digit OTP to the email
+address of an active, verified account. `POST /api/password-resets/start`
+returns the same response whether or not an eligible account exists; the OTP
+is stored as a hash, expires after 5 minutes, and allows at most 5 attempts.
+New code requests are limited to one every 2 minutes per email address; the
+server enforces the cooldown and the screen shows the remaining time.
+`POST /api/password-resets/verify` creates a pending reset request after a
+valid OTP and notifies active Super Admins in-app and by email. Both public
+endpoints have per-IP rate limits.
+
+Super Admins can review pending requests under **Password Resets** and choose
+**Generate & send**. The API emails a generated temporary password, stores
+only its hash, and requires the user to set a new password at their next sign
+in. Temporary passwords expire after 30 minutes; expired credentials cannot
+sign in or change the password. Email delivery uses the connected system
+Google account, so connect Google from **Departments → Settings** before
+issuing reset passwords.
+
+Apply the pending password-reset migrations, including
+`PasswordResetWorkflow` and `AllowPasswordResetNotificationType`, before
+using password resets:
+
+```powershell
+dotnet run --project .\cems-api -- database-update
+```
+
+For safety, that migration expires any temporary-password accounts that
+existed before the expiry timestamp was introduced. Their administrators must
+issue new temporary passwords; regular user passwords are unaffected.
+
 ## Maintenance reports on the calendar
 
 `POST /api/maintenance` saves each report with its UTC `submittedAt` timestamp

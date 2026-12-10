@@ -23,6 +23,7 @@ const navigation = [
   ['reports', 'Reports & Analytics', 'reports', '/superadmin/reports'],
   ['departments', 'Departments', 'departments', '/superadmin/departments'],
   ['users', 'User Management', 'users', '/superadmin/users'],
+  ['password-resets', 'Password Resets', 'passwordResets', '/superadmin/password-resets'],
   ['activity', 'Activity Log', 'activity', '/superadmin/activity'],
 ]
 
@@ -51,6 +52,7 @@ const iconPaths = {
   bell: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
   logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></>,
   departments: <><rect x="2" y="6" width="20" height="13" rx="2" /><path d="M8 6V4a2 2 0 0 1 4 0v2M12 11v4M10 13h4" /></>,
+  passwordResets: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></>,
 }
 
 function SidebarIcon({ name }) {
