@@ -24,6 +24,7 @@ namespace cems_api.DTOs
         [Required, MaxLength(120)] public string FullName { get; set; } = string.Empty;
         [Required, MaxLength(59)] public string Username { get; set; } = string.Empty;
         [MaxLength(150)] public string? Email { get; set; }
+        public Guid VerificationId { get; set; }
         [Required] public string Role { get; set; } = "Staff";
         public int? DepartmentId { get; set; }
         [Required] public string TemporaryPassword { get; set; } = string.Empty;

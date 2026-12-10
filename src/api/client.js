@@ -1,7 +1,6 @@
 // Talks to the ASP.NET API. In development Vite proxies /api to the API (see vite.config.js);
 // in production set VITE_API_URL to the deployed API address. It is not a secret.
 const baseUrl = import.meta.env.VITE_API_URL || ''
-const tokenStorageKey = 'cems-api-token'
 
 /** Fired when the server ends the session (401) or requires a password change (403 with mustChangePassword). App.jsx listens. */
 export const sessionEvent = 'cems-session-changed'
@@ -14,41 +13,25 @@ export class ApiError extends Error {
   }
 }
 
-export function getApiToken() {
-  try {
-    return localStorage.getItem(tokenStorageKey)
-  } catch {
-    return null
-  }
-}
-
-export function setApiToken(token) {
-  if (token) localStorage.setItem(tokenStorageKey, token)
-  else localStorage.removeItem(tokenStorageKey)
-}
-
 function firstValidationError(data) {
   const first = data?.errors ? Object.values(data.errors).flat()[0] : null
   return typeof first === 'string' ? first : null
 }
 
+// The login token lives in an HttpOnly cookie set by the API. This code never sees it and never stores it;
+// the browser attaches the cookie to API requests by itself ("credentials").
 async function send(path, init) {
-  const token = getApiToken()
   let response
   try {
-    response = await fetch(`${baseUrl}/api${path}`, {
-      ...init,
-      headers: { ...init.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    })
+    response = await fetch(`${baseUrl}/api${path}`, { ...init, credentials: 'include' })
   } catch {
     throw new ApiError('Cannot reach the server. Check that the API is running, then try again.', 0)
   }
   if (response.ok) return response
 
   const data = await response.json().catch(() => null)
-  // A rejected token means the session is over everywhere, not just for this request.
-  if (response.status === 401 && token && !path.startsWith('/auth/login')) {
-    setApiToken(null)
+  // The server ended the session (expired, signed out elsewhere, deactivated): sign out in every tab.
+  if (response.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/logout')) {
     window.dispatchEvent(new CustomEvent(sessionEvent, { detail: 'signed-out' }))
   }
   if (response.status === 403 && data?.mustChangePassword) {
@@ -67,6 +50,14 @@ async function send(path, init) {
     response.status,
     { retryAfterSeconds: data?.retryAfterSeconds },
   )
+}
+
+/**
+ * Tells the API to end this session (it invalidates the token and removes the cookie).
+ * keepalive lets the request finish even when the page is navigating away at the same moment.
+ */
+export function endServerSession() {
+  return fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => null)
 }
 
 /** Calls the API and returns parsed JSON (null for 204). Throws ApiError with a plain-language message. */

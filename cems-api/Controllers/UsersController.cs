@@ -35,7 +35,7 @@ namespace cems_api.Controllers
         private static readonly TimeSpan VerificationLifetime = TimeSpan.FromMinutes(30);
         private const int MaxOtpAttempts = 5;
         private const int MaxOtpSends = 5;
-        private const string GmailAddressError = "No Gmail account found you provided.";
+        private const string GmailAddressError = "Enter a valid Gmail address.";
         private static readonly Regex GmailLocalPartPattern = new(
             "^[a-z0-9]+(?:\\.[a-z0-9]+)*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -93,7 +93,7 @@ namespace cems_api.Controllers
         }
 
         // ── POST /api/users ──────────────────────────────────
-        /// <summary>Creates a local account with a temporary password; Google OAuth is not required.</summary>
+        /// <summary>Creates a local account after the registration email has been verified.</summary>
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateUserRequest request, CancellationToken cancellationToken)
         {
@@ -112,6 +112,8 @@ namespace cems_api.Controllers
             var emailInput = request.Email?.Trim() ?? string.Empty;
             if (!IsValidGmailAddress(emailInput))
                 return Fail(400, GmailAddressError);
+            if (request.VerificationId == Guid.Empty)
+                return Fail(400, "Verify the Gmail address before creating the account.");
 
             var departmentId = caller.IsSuperAdmin ? request.DepartmentId : caller.DepartmentId;
             var department = await Db.Departments
@@ -127,6 +129,19 @@ namespace cems_api.Controllers
             var role = await Db.Roles.FirstOrDefaultAsync(r => r.RoleName == request.Role, cancellationToken);
             if (role is null) return Fail(400, "The selected role is unavailable.");
 
+            await using var transaction = await Db.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken);
+            var verification = await LockPendingVerifications()
+                .FirstOrDefaultAsync(item =>
+                    item.Id == request.VerificationId &&
+                    item.CreatedByUserId == caller.UserId &&
+                    item.UserId == null &&
+                    item.Email == email &&
+                    item.VerifiedAt != null,
+                    cancellationToken);
+            if (verification is null || verification.CreatedAt <= DateTime.UtcNow - VerificationLifetime)
+                return Fail(400, "Verify the Gmail address before creating the account.");
+
             var user = new Users
             {
                 FullName = request.FullName.Trim(),
@@ -136,6 +151,7 @@ namespace cems_api.Controllers
                 RoleId = role.RoleId,
                 DepartmentId = department.DepartmentId,
                 AccountStatus = "Active",
+                EmailVerifiedAt = verification.VerifiedAt,
                 MustChangePassword = true,
                 CreatedAt = DateTime.UtcNow,
                 CreatedByUserId = caller.UserId,
@@ -151,10 +167,15 @@ namespace cems_api.Controllers
             try
             {
                 await Db.SaveChangesAsync(cancellationToken);
+                await Db.PendingEmailVerifications
+                    .Where(item => item.Id == verification.Id)
+                    .ExecuteDeleteAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
             }
             catch (DbUpdateException exception) when
                 (exception.InnerException is SqlException { Number: 2601 or 2627 })
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return Fail(409, "That email address or username is already in use.");
             }
 
@@ -162,6 +183,164 @@ namespace cems_api.Controllers
                 .Where(u => u.UserId == user.UserId)
                 .Select(ToDto)
                 .FirstAsync(cancellationToken));
+        }
+
+        [HttpPost("registration-email-verifications")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> StartRegistrationEmailVerification(
+            [FromBody] StartEmailVerificationRequest request,
+            CancellationToken cancellationToken)
+        {
+            var caller = await GetCallerAsync();
+            if (caller is null) return Unauthorized();
+
+            var emailInput = request.Email.Trim();
+            if (!IsValidGmailAddress(emailInput))
+                return Fail(400, GmailAddressError);
+
+            var email = emailInput.ToLowerInvariant();
+            if (await Db.Users.AsNoTracking()
+                .AnyAsync(user => user.Email.Trim().ToLower() == email, cancellationToken))
+                return Conflict(new { message = "This email address is already used by a CEMS account." });
+
+            var now = DateTime.UtcNow;
+            var sendOtp = false;
+            var isNewChallenge = false;
+            string? otp = null;
+            PendingEmailVerification pending;
+
+            await using (var transaction = await Db.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken))
+            {
+                await Db.PendingEmailVerifications
+                    .Where(item => item.CreatedAt <= now - VerificationLifetime)
+                    .ExecuteDeleteAsync(cancellationToken);
+
+                if (!_startRateLimiter.TryAcquire(
+                    HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    out var retryAfterSeconds))
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new
+                    {
+                        message = $"Too many verification requests. Retry in {retryAfterSeconds} seconds.",
+                        retryAfterSeconds
+                    });
+
+                var existingPending = await LockPendingVerifications()
+                    .FirstOrDefaultAsync(item => item.Email == email, cancellationToken);
+                if (existingPending is not null)
+                {
+                    if (existingPending.UserId is not null || existingPending.CreatedByUserId != caller.UserId)
+                        return Conflict(new { message = "An email verification is already in progress for this address." });
+
+                    if (existingPending.VerifiedAt is not null)
+                    {
+                        await Db.PendingEmailVerifications
+                            .Where(item => item.Id == existingPending.Id)
+                            .ExecuteDeleteAsync(cancellationToken);
+                        existingPending = null;
+                    }
+                    else if (now < existingPending.LastSentAt + ResendCooldown)
+                    {
+                        await transaction.CommitAsync(cancellationToken);
+                        return Ok(ToVerificationResponse(existingPending));
+                    }
+                    else if (existingPending.SendCount >= MaxOtpSends)
+                    {
+                        return StatusCode(StatusCodes.Status429TooManyRequests, new
+                        {
+                            message = "Too many verification emails were requested. Wait 30 minutes, then start again."
+                        });
+                    }
+                }
+
+                if (existingPending is not null)
+                {
+                    pending = existingPending;
+                    (otp, pending.ProtectedOtp) = _emailVerification.CreateCode();
+                    pending.ExpiresAt = now + OtpLifetime;
+                    pending.LastSentAt = now;
+                    pending.SendCount++;
+                    pending.FailedAttempts = 0;
+                }
+                else
+                {
+                    var generatedCode = _emailVerification.CreateCode();
+                    otp = generatedCode.Code;
+                    pending = new PendingEmailVerification
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = null,
+                        Email = email,
+                        ProtectedOtp = generatedCode.ProtectedCode,
+                        ExpiresAt = now + OtpLifetime,
+                        CreatedAt = now,
+                        LastSentAt = now,
+                        SendCount = 1,
+                        FailedAttempts = 0,
+                        CreatedByUserId = caller.UserId,
+                    };
+                    Db.PendingEmailVerifications.Add(pending);
+                    isNewChallenge = true;
+                }
+
+                try
+                {
+                    await Db.SaveChangesAsync(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    sendOtp = true;
+                }
+                catch (DbUpdateException exception) when
+                    (exception.InnerException is SqlException { Number: 2601 or 2627 })
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return Conflict(new { message = "An email verification is already in progress for this address." });
+                }
+            }
+
+            if (sendOtp)
+            {
+                try
+                {
+                    await _emailVerification.SendCodeAsync(email, "there", otp!, cancellationToken);
+                }
+                catch (GoogleApiException exception)
+                {
+                    if (isNewChallenge) await RemoveUnsentChallengeAsync(pending.Id, pending.ProtectedOtp);
+                    _logger.LogError(exception, "Could not deliver a registration email-verification code.");
+                    throw;
+                }
+                catch (GoogleIntegrationConfigurationException exception)
+                {
+                    if (isNewChallenge) await RemoveUnsentChallengeAsync(pending.Id, pending.ProtectedOtp);
+                    _logger.LogError(exception, "Could not deliver a registration email-verification code.");
+                    throw;
+                }
+                catch (GoogleIntegrationNotConnectedException exception)
+                {
+                    if (isNewChallenge) await RemoveUnsentChallengeAsync(pending.Id, pending.ProtectedOtp);
+                    _logger.LogError(exception, "Could not deliver a registration email-verification code.");
+                    throw;
+                }
+                catch (InvalidOperationException exception)
+                {
+                    if (isNewChallenge) await RemoveUnsentChallengeAsync(pending.Id, pending.ProtectedOtp);
+                    _logger.LogError(exception, "Could not deliver a registration email-verification code.");
+                    throw;
+                }
+                catch (HttpRequestException exception)
+                {
+                    if (isNewChallenge) await RemoveUnsentChallengeAsync(pending.Id, pending.ProtectedOtp);
+                    _logger.LogError(exception, "Could not deliver a registration email-verification code.");
+                    throw;
+                }
+                catch (OperationCanceledException)
+                {
+                    if (isNewChallenge) await RemoveUnsentChallengeAsync(pending.Id, pending.ProtectedOtp);
+                    throw;
+                }
+            }
+
+            return StatusCode(StatusCodes.Status202Accepted, ToVerificationResponse(pending));
         }
 
         // ── POST /api/users/email-verifications ─────────────
@@ -377,6 +556,52 @@ namespace cems_api.Controllers
                 });
             }
 
+            if (pending.UserId is null)
+            {
+                if (pending.VerifiedAt is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                    return Ok(new
+                    {
+                        message = "Email address verified.",
+                        email = pending.Email,
+                        emailVerifiedAt = pending.VerifiedAt
+                    });
+                }
+
+                if (pending.ExpiresAt <= now)
+                    return StatusCode(StatusCodes.Status410Gone, new
+                    {
+                        message = "This code has expired. Request a new code to continue."
+                    });
+
+                if (!_emailVerification.VerifyCode(pending.ProtectedOtp, request.Code))
+                {
+                    pending.FailedAttempts++;
+                    if (pending.FailedAttempts >= MaxOtpAttempts)
+                    {
+                        await Db.PendingEmailVerifications
+                            .Where(item => item.Id == verificationId)
+                            .ExecuteDeleteAsync(cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+                        return StatusCode(StatusCodes.Status429TooManyRequests, new
+                        {
+                            message = "Too many incorrect codes. This verification was invalidated; return to the form and start again."
+                        });
+                    }
+
+                    await Db.SaveChangesAsync(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    var remainingAttempts = MaxOtpAttempts - pending.FailedAttempts;
+                    return Fail(400, $"That code is incorrect. You have {remainingAttempts} attempt{(remainingAttempts == 1 ? "" : "s")} remaining.");
+                }
+
+                pending.VerifiedAt = now;
+                await Db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return Ok(new { message = "Email address verified.", email = pending.Email, emailVerifiedAt = now });
+            }
+
             var account = await Visible(caller)
                 .FirstOrDefaultAsync(user =>
                     user.UserId == pending.UserId &&
@@ -451,7 +676,7 @@ namespace cems_api.Controllers
             if (caller is null) return Unauthorized();
 
             PendingEmailVerification pending;
-            Users account;
+            string recipientName;
             string otp;
             await using (var transaction = await Db.Database.BeginTransactionAsync(
                 IsolationLevel.Serializable, cancellationToken))
@@ -477,28 +702,38 @@ namespace cems_api.Controllers
                     });
                 }
 
-                var existingAccount = await Visible(caller)
-                    .FirstOrDefaultAsync(user =>
-                        user.UserId == pending.UserId &&
-                        user.Email.Trim().ToLower() == pending.Email,
-                        cancellationToken);
-                if (existingAccount is null)
+                if (pending.UserId is null)
                 {
-                    await Db.PendingEmailVerifications
-                        .Where(verification => verification.Id == verificationId)
-                        .ExecuteDeleteAsync(cancellationToken);
-                    await transaction.CommitAsync(cancellationToken);
-                    return NotFound(new { message = "The account for this email verification could not be found." });
+                    if (pending.VerifiedAt is not null)
+                        return Conflict(new { message = "This email address is already verified. Continue creating the account." });
+                    recipientName = "there";
                 }
-                account = existingAccount;
-
-                if (account.EmailVerifiedAt is not null)
+                else
                 {
-                    await Db.PendingEmailVerifications
-                        .Where(verification => verification.Id == verificationId)
-                        .ExecuteDeleteAsync(cancellationToken);
-                    await transaction.CommitAsync(cancellationToken);
-                    return Conflict(new { message = "This email address is already verified." });
+                    var existingAccount = await Visible(caller)
+                        .FirstOrDefaultAsync(user =>
+                            user.UserId == pending.UserId &&
+                            user.Email.Trim().ToLower() == pending.Email,
+                            cancellationToken);
+                    if (existingAccount is null)
+                    {
+                        await Db.PendingEmailVerifications
+                            .Where(verification => verification.Id == verificationId)
+                            .ExecuteDeleteAsync(cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+                        return NotFound(new { message = "The account for this email verification could not be found." });
+                    }
+
+                    if (existingAccount.EmailVerifiedAt is not null)
+                    {
+                        await Db.PendingEmailVerifications
+                            .Where(verification => verification.Id == verificationId)
+                            .ExecuteDeleteAsync(cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+                        return Conflict(new { message = "This email address is already verified." });
+                    }
+
+                    recipientName = existingAccount.FullName;
                 }
 
                 var resendAt = pending.LastSentAt + ResendCooldown;
@@ -531,7 +766,7 @@ namespace cems_api.Controllers
 
             try
             {
-                await _emailVerification.SendCodeAsync(pending.Email, account.FullName, otp, cancellationToken);
+                await _emailVerification.SendCodeAsync(pending.Email, recipientName, otp, cancellationToken);
             }
             catch (GoogleApiException exception)
             {
@@ -609,6 +844,7 @@ namespace cems_api.Controllers
                     if (request.Role != Roles.Administrator && request.Role != Roles.Staff)
                         return Fail(400, "Role must be Administrator or Staff.");
                     user.RoleId = (await Db.Roles.FirstAsync(r => r.RoleName == request.Role)).RoleId;
+                    user.TokenVersion++; // their old token still carries the old role
                 }
                 if (request.DepartmentId is not null && request.DepartmentId != user.DepartmentId)
                 {
@@ -616,6 +852,7 @@ namespace cems_api.Controllers
                     if (department is null || !department.IsActive || department.IsArchived)
                         return Fail(400, "Select an active department.");
                     user.DepartmentId = department.DepartmentId;
+                    user.TokenVersion++; // sign in again under the new department
                 }
             }
 
@@ -653,6 +890,7 @@ namespace cems_api.Controllers
             }
 
             user.AccountStatus = status;
+            if (status == "Deactivated") user.TokenVersion++; // signed out everywhere immediately
             LogActivity(caller.UserId, status == "Active" ? "Account Activated" : "Account Deactivated",
                 $"Account {user.Username} ({user.FullName}) was {(status == "Active" ? "activated" : "deactivated")}.", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
@@ -675,6 +913,9 @@ namespace cems_api.Controllers
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.TemporaryPassword);
             user.MustChangePassword = true;
+            user.TokenVersion++;          // anyone still signed in with the old password is signed out
+            user.FailedLoginCount = 0;    // a reset also unlocks an account locked by wrong passwords
+            user.LockoutEndUtc = null;
             LogActivity(caller.UserId, "Password Reset", $"A temporary password was set for {user.Username} ({user.FullName}).", departmentId: user.DepartmentId);
             await Db.SaveChangesAsync();
             return NoContent();
