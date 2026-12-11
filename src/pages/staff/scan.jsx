@@ -14,6 +14,20 @@ function findEquipment(value, equipmentList) {
   ))
 }
 
+// Prefer the laptop's built-in webcam so a virtual camera (OBS, Camo, etc.) isn't picked by default.
+// Returns undefined (browser default / back camera on phones) when no built-in camera is named.
+async function findIntegratedCameraId() {
+  const listCameras = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput')
+  let cameras = await listCameras()
+  if (cameras.length && !cameras.some((d) => d.label)) {
+    // Camera names stay hidden until permission is granted once.
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true })
+    stream.getTracks().forEach((track) => track.stop())
+    cameras = await listCameras()
+  }
+  return cameras.find((d) => /integrated|built-in|internal|facetime/i.test(d.label))?.deviceId
+}
+
 function equipmentTypeLabel(asset) {
   if (/laptop/i.test(asset.name)) return 'Laptop'
   if (asset.category === 'Computer Equipment' || /\bcomputer\b|\bpc\b/i.test(asset.name)) return 'Computer'
@@ -169,8 +183,10 @@ function Scan({ setPath }) {
     try {
       const { BrowserQRCodeReader } = await import('@zxing/browser')
       const reader = new BrowserQRCodeReader()
+      const cameraId = await findIntegratedCameraId()
+      if (session !== scanSessionRef.current) return
       const controls = await reader.decodeFromVideoDevice(
-        undefined,
+        cameraId,
         videoRef.current,
         (result, error, callbackControls) => {
           if (session !== scanSessionRef.current) {
@@ -185,7 +201,8 @@ function Scan({ setPath }) {
             lastReadRef.current = { code, at: Date.now() }
             navigator.vibrate?.(60)
             applyScannedCode(code, true)
-          } else if (error && !['NotFoundException', 'ChecksumException', 'FormatException'].includes(error.name)) {
+          // zxing's error.name is the class name, which minification mangles; the static `kind` survives.
+          } else if (error && !['NotFoundException', 'ChecksumException', 'FormatException'].includes(error.getKind?.())) {
             scanSessionRef.current += 1
             callbackControls?.stop()
             scannerControlsRef.current = null
